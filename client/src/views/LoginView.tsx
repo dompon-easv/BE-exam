@@ -1,38 +1,33 @@
-import { useState, type FormEvent } from 'react';
+import {useState, type FormEvent, use} from 'react';
+import { useAuth } from "@/auth/AuthProvider.tsx";
 import '../css/loginView.css';
 
 interface LoginViewProps {
-    onLoginSuccess: (user: { name: string; role: string }) => void;
     onHelpClick?: () => void;
 }
-
-export function LoginView({ onLoginSuccess, onHelpClick }: LoginViewProps) {
+export function LoginView({ onHelpClick: _onHelpClick }: LoginViewProps) {
+    const { login } = useAuth();
     const [emailInput, setEmailInput] = useState('');
     const [passwordInput, setPasswordInput] = useState('');
     const [error, setError] = useState<string | null>(null);
-
-    const handleSubmit = (e: FormEvent) => {
+    const [isLoading, setIsLoading] = useState(false);
+    const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
+        if(isLoading) return;
         setError(null);
-
-        const trimmed = emailInput.trim().toLowerCase();
-
-        if (trimmed === 'user') {
-            onLoginSuccess({ name: 'John Doe', role: 'EMPLOYEE' });
-            return;
+        setIsLoading(true);
+        
+        try {
+            await login({
+                email: emailInput.trim(),
+                password: passwordInput,
+            });
+            setPasswordInput('');
+        }catch (err:any) {
+            setError(err instanceof Error ? err.message : 'Invalid email or password.');
+        }finally {
+            setIsLoading(false);
         }
-
-        if (trimmed === 'accountant') {
-            onLoginSuccess({ name: 'Sarah Connor', role: 'ACCOUNTANT' });
-            return;
-        }
-
-        if (trimmed === 'system_owner') {
-            onLoginSuccess({ name: 'Michael Scott', role: 'SYSTEM OWNER' });
-            return;
-        }
-
-        setError('Invalid role identifier. Type "user", "accountant", or "system_owner".');
     };
 
     const handleQuickFill = (roleKey: string) => {

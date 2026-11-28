@@ -10,10 +10,64 @@
  * ---------------------------------------------------------------
  */
 
-export interface User {
+export enum Role {
+  Employee = "Employee",
+  Accountant = "Accountant",
+  SystemOwner = "SystemOwner",
+}
+
+export interface ContractResponseDto {
   /** @format guid */
   id?: string;
-  name?: string;
+  /** @format guid */
+  userId?: string;
+  /** @format decimal */
+  fte?: number;
+  /** @format date */
+  validFrom?: string;
+  /** @format date */
+  validTo?: string | null;
+  workSchedules?: WorkScheduleResponseDto[];
+}
+
+export interface WorkScheduleResponseDto {
+  /** @format guid */
+  id?: string;
+  /** @format guid */
+  contractId?: string;
+  /** @format int32 */
+  weekday?: number;
+  /** @format decimal */
+  hours?: number;
+}
+
+export interface CreateContractDto {
+  /** @format guid */
+  userId?: string;
+  /** @format decimal */
+  fte?: number;
+  /** @format date */
+  validFrom?: string;
+  /** @format date */
+  validTo?: string | null;
+  workSchedules?: UpsertWorkScheduleDto[];
+}
+
+export interface UpsertWorkScheduleDto {
+  /** @format int32 */
+  weekday?: number;
+  /** @format decimal */
+  hours?: number;
+}
+
+export interface UpdateContractDto {
+  /** @format decimal */
+  fte?: number;
+  /** @format date */
+  validFrom?: string;
+  /** @format date */
+  validTo?: string | null;
+  workSchedules?: UpsertWorkScheduleDto[];
 }
 
 export interface VacationAgreementResponseDto {
@@ -123,6 +177,45 @@ export interface UpsertClosedDayDto {
   /** @format date */
   date?: string;
   name?: string;
+}
+
+export interface AuthResponseDto {
+  /** @format guid */
+  id?: string;
+  name?: string;
+  email?: string;
+  role?: Role;
+  token?: string;
+}
+
+export interface ProblemDetails {
+  type?: string | null;
+  title?: string | null;
+  /** @format int32 */
+  status?: number | null;
+  detail?: string | null;
+  instance?: string | null;
+  [key: string]: any;
+}
+
+export interface LoginRequestDto {
+  email?: string;
+  password?: string;
+}
+
+export interface UserResponseDto {
+  /** @format guid */
+  id?: string;
+  name?: string;
+  email?: string;
+  role?: Role;
+}
+
+export interface CreateUserRequestDto {
+  name?: string;
+  email?: string;
+  password?: string;
+  role?: Role;
 }
 
 export type QueryParamsType = Record<string | number, any>;
@@ -388,34 +481,109 @@ export class HttpClient<SecurityDataType = unknown> {
 export class Api<
   SecurityDataType extends unknown,
 > extends HttpClient<SecurityDataType> {
-  getUsers = {
+  api = {
     /**
      * No description
      *
-     * @tags User
-     * @name UserGetUsers
-     * @request GET:/GetUsers
+     * @tags Contracts
+     * @name ContractsGetContracts
+     * @request GET:/api/Contracts/GetContracts
      */
-    userGetUsers: (params: RequestParams = {}) =>
-      this.request<User[], any>({
-        path: `/GetUsers`,
+    contractsGetContracts: (
+      query?: {
+        /** @format guid */
+        userId?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<ContractResponseDto[], any>({
+        path: `/api/Contracts/GetContracts`,
         method: "GET",
+        query: query,
         format: "json",
         ...params,
       }),
-  };
-  api = {
+
+    /**
+     * No description
+     *
+     * @tags Contracts
+     * @name ContractsCreateContract
+     * @request POST:/api/Contracts/CreateContract
+     */
+    contractsCreateContract: (
+      data: CreateContractDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<ContractResponseDto, any>({
+        path: `/api/Contracts/CreateContract`,
+        method: "POST",
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Contracts
+     * @name ContractsUpdateContract
+     * @request PUT:/api/Contracts/UpdateContract
+     */
+    contractsUpdateContract: (
+      data: UpdateContractDto,
+      query?: {
+        /** @format guid */
+        id?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<ContractResponseDto, any>({
+        path: `/api/Contracts/UpdateContract`,
+        method: "PUT",
+        query: query,
+        body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Contracts
+     * @name ContractsDeleteContract
+     * @request DELETE:/api/Contracts/DeleteContract
+     */
+    contractsDeleteContract: (
+      query?: {
+        /** @format guid */
+        id?: string;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<boolean, any>({
+        path: `/api/Contracts/DeleteContract`,
+        method: "DELETE",
+        query: query,
+        format: "json",
+        ...params,
+      }),
+
     /**
      * No description
      *
      * @tags Presets
      * @name PresetsGetAgreements
      * @request GET:/api/Presets/GetAgreements
+     * @secure
      */
     presetsGetAgreements: (params: RequestParams = {}) =>
       this.request<VacationAgreementResponseDto[], any>({
         path: `/api/Presets/GetAgreements`,
         method: "GET",
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -426,6 +594,7 @@ export class Api<
      * @tags Presets
      * @name PresetsCreateAgreement
      * @request POST:/api/Presets/CreateAgreement
+     * @secure
      */
     presetsCreateAgreement: (
       data: CreateVacationAgreementDto,
@@ -435,6 +604,7 @@ export class Api<
         path: `/api/Presets/CreateAgreement`,
         method: "POST",
         body: data,
+        secure: true,
         type: ContentType.Json,
         format: "json",
         ...params,
@@ -446,6 +616,7 @@ export class Api<
      * @tags Presets
      * @name PresetsUpdateAgreement
      * @request PUT:/api/Presets/UpdateAgreement
+     * @secure
      */
     presetsUpdateAgreement: (
       data: UpdateVacationAgreementDto,
@@ -460,6 +631,7 @@ export class Api<
         method: "PUT",
         query: query,
         body: data,
+        secure: true,
         type: ContentType.Json,
         format: "json",
         ...params,
@@ -471,6 +643,7 @@ export class Api<
      * @tags Presets
      * @name PresetsDeleteAgreement
      * @request DELETE:/api/Presets/DeleteAgreement
+     * @secure
      */
     presetsDeleteAgreement: (
       query?: {
@@ -483,6 +656,7 @@ export class Api<
         path: `/api/Presets/DeleteAgreement`,
         method: "DELETE",
         query: query,
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -493,11 +667,13 @@ export class Api<
      * @tags Presets
      * @name PresetsGetClosedDays
      * @request GET:/api/Presets/GetClosedDays
+     * @secure
      */
     presetsGetClosedDays: (params: RequestParams = {}) =>
       this.request<ClosedDayDto[], any>({
         path: `/api/Presets/GetClosedDays`,
         method: "GET",
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -508,6 +684,7 @@ export class Api<
      * @tags Presets
      * @name PresetsCreateClosedDay
      * @request POST:/api/Presets/CreateClosedDay
+     * @secure
      */
     presetsCreateClosedDay: (
       data: UpsertClosedDayDto,
@@ -517,6 +694,7 @@ export class Api<
         path: `/api/Presets/CreateClosedDay`,
         method: "POST",
         body: data,
+        secure: true,
         type: ContentType.Json,
         format: "json",
         ...params,
@@ -528,6 +706,7 @@ export class Api<
      * @tags Presets
      * @name PresetsUpdateClosedDay
      * @request PUT:/api/Presets/UpdateClosedDay
+     * @secure
      */
     presetsUpdateClosedDay: (
       data: UpsertClosedDayDto,
@@ -542,6 +721,7 @@ export class Api<
         method: "PUT",
         query: query,
         body: data,
+        secure: true,
         type: ContentType.Json,
         format: "json",
         ...params,
@@ -553,6 +733,7 @@ export class Api<
      * @tags Presets
      * @name PresetsDeleteClosedDay
      * @request DELETE:/api/Presets/DeleteClosedDay
+     * @secure
      */
     presetsDeleteClosedDay: (
       query?: {
@@ -565,6 +746,7 @@ export class Api<
         path: `/api/Presets/DeleteClosedDay`,
         method: "DELETE",
         query: query,
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -575,6 +757,7 @@ export class Api<
      * @tags Presets
      * @name PresetsSyncHolidays
      * @request POST:/api/Presets/SyncHolidays
+     * @secure
      */
     presetsSyncHolidays: (
       query?: {
@@ -589,6 +772,62 @@ export class Api<
         path: `/api/Presets/SyncHolidays`,
         method: "POST",
         query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Auth
+     * @name AuthLogin
+     * @request POST:/api/Auth/login
+     * @secure
+     */
+    authLogin: (data: LoginRequestDto, params: RequestParams = {}) =>
+      this.request<AuthResponseDto, ProblemDetails>({
+        path: `/api/Auth/login`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags User
+     * @name UserGetUsers
+     * @request GET:/api/User
+     * @secure
+     */
+    userGetUsers: (params: RequestParams = {}) =>
+      this.request<UserResponseDto[], any>({
+        path: `/api/User`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags User
+     * @name UserCreateUser
+     * @request POST:/api/User
+     * @secure
+     */
+    userCreateUser: (data: CreateUserRequestDto, params: RequestParams = {}) =>
+      this.request<UserResponseDto, ProblemDetails>({
+        path: `/api/User`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
         format: "json",
         ...params,
       }),
