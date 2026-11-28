@@ -32,7 +32,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             services.RemoveAll<AppDataConnection>();
 
             var testOptions = new DataOptions<AppDataConnection>(
-                new DataOptions().UseSQLite($"Data Souce ={_dbPath}"));
+                new DataOptions().UseSQLite($"Data Source ={_dbPath}"));
 
             services.AddScoped(_ => new AppDataConnection(testOptions));
         });

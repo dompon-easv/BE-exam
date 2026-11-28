@@ -25,12 +25,14 @@ builder.Services.AddScoped<AppDataConnection>(_ => new AppDataConnection(options
 builder.Services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
 builder.Services.AddScoped<IAuthorizationService, JWTAuthorizationService>();
 
-var jwtSecret = builder.Configuration["JwtSecret"]
-        ?? throw new InvalidOperationException("JwtSecret is missing");
-
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-        .AddJwtBearer(options =>
+        .AddJwtBearer();
+builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+        .Configure<IConfiguration>((options, configuration) =>
         {
+                var jwtSecret = configuration["JwtSecret"]
+                                ?? throw new InvalidOperationException("JwtSecret is missing");
+                        
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                         ValidateIssuer = true,
