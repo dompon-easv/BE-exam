@@ -1,3 +1,5 @@
+using infra.Entities;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using service;
 using service.DTOs;
@@ -6,15 +8,18 @@ namespace api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class ContractsController(IContractService contractService) : ControllerBase
 {
     [HttpGet(nameof(GetContracts))]
+    [Authorize]
     public async Task<List<ContractResponseDto>> GetContracts(Guid userId)
     {
         return await contractService.GetContractsAsync(userId);
     }
 
     [HttpPost(nameof(CreateContract))]
+    [Authorize(Roles = $"{nameof(Role.Accountant)}, {nameof(Role.SystemOwner)}")]
     public async Task<ContractResponseDto> CreateContract(
         [FromBody] CreateContractDto dto)
     {
@@ -22,6 +27,7 @@ public class ContractsController(IContractService contractService) : ControllerB
     }
 
     [HttpPut(nameof(UpdateContract))]
+    [Authorize(Roles = $"{nameof(Role.Accountant)}, {nameof(Role.SystemOwner)}")]
     public async Task<ContractResponseDto> UpdateContract(
         Guid id,
         [FromBody] UpdateContractDto dto)
@@ -30,6 +36,7 @@ public class ContractsController(IContractService contractService) : ControllerB
     }
 
     [HttpDelete(nameof(DeleteContract))]
+    [Authorize(Roles = $"{nameof(Role.Accountant)}, {nameof(Role.SystemOwner)}")]
     public async Task<bool> DeleteContract(Guid id)
     {
         return await contractService.DeleteContractAsync(id);

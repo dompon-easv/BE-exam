@@ -23,21 +23,10 @@ export function LoginView({ onHelpClick: _onHelpClick }: LoginViewProps) {
                 password: passwordInput,
             });
             setPasswordInput('');
-        }catch (err:any){
+        }catch (err:any) {
             setError(err instanceof Error ? err.message : 'Invalid email or password.');
-
-            if (response.data.id) {
-                localStorage.setItem('userId', response.data.id);
-            }
-            
-            onLoginSuccess({
-                name: response.data.name || 'User',
-                role: response.data.role || 'Employee',
-            });
-        } catch (err: any){
-            setError(err?.error?.message || 'Invalid email or password.')
         }finally {
-            setIsLoading(false)
+            setIsLoading(false);
         }
     };
 

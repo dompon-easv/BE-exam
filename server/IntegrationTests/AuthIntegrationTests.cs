@@ -76,7 +76,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         var closedDaysResponse = await client.GetAsync("/api/Presets/GetClosedDays");
         var usersResponse = await client.GetAsync("/api/User");
         var createClosedDayResponse = await client.PostAsJsonAsync("/api/Presets/CreateClosedDay",
-            new PresetDtos.UpsertClosedDayDto(new DateOnly(2027, 5, 1), "Test Closed Day"));
+            new UpsertClosedDayDto(new DateOnly(2027, 5, 1), "Test Closed Day"));
         
         Assert.Equal(HttpStatusCode.OK, closedDaysResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, usersResponse.StatusCode);
