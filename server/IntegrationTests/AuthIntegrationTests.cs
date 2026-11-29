@@ -35,7 +35,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
 
         var response = await client.PostAsJsonAsync(
             "/api/Auth/Login",
-            new LoginRequestDto("system_owner@businessesbjerg.com", "Test1234"));
+            new LoginRequestDto("system_owner@businessesbjerg.dk", "Test1234"));
         
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<AuthResponseDto>(JsonOptions);
@@ -51,7 +51,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         
         var response = await client.PostAsJsonAsync(
             "/api/Auth/login",
-            new LoginRequestDto("anna.jensen@businessesbjerg.com", "WrongPassword"));
+            new LoginRequestDto("anna.jensen@businessesbjerg.dk", "WrongPassword"));
         
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
@@ -70,7 +70,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
     public async Task EmployeeRole_CanReadClosedDays_ForbiddenUsersAndPreset()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "anna.jensen@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "anna.jensen@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var closedDaysResponse = await client.GetAsync("/api/Presets/GetClosedDays");
@@ -87,13 +87,13 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
     public async Task AccountantRole_CanReadUsers_ForbiddenFromCreatingUsers()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "accountant@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "accountant@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var getUsersResponse = await client.GetAsync("/api/User");
         var createUserResponse = await client.PostAsJsonAsync(
             "/api/User",
-            new CreateUserRequestDto("New","Emp", "new.emp@businessesbjerg.com", "password123", Role.Employee));
+            new CreateUserRequestDto("New","Emp", "new.emp@businessesbjerg.dk", "password123", Role.Employee));
         
         Assert.Equal(HttpStatusCode.OK, getUsersResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, createUserResponse.StatusCode);
@@ -103,10 +103,10 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
     public async Task SystemOwner_CanCreateUser_AndCreatedUserCanLogin()
     {
         using var client = CreateClient();
-        var ownerToken = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var ownerToken = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
 
-        var newEmail = $"test.{Guid.NewGuid():N}@businessesbjerg.com";
+        var newEmail = $"test.{Guid.NewGuid():N}@businessesbjerg.dk";
         var createResponse = await client.PostAsJsonAsync(
             "/api/User",
             new CreateUserRequestDto("Test","Employee", newEmail, "password123", Role.Employee));
@@ -124,10 +124,10 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
     {
         //1. ARRANGE - Sign in as a SystemOwner and create employee to edit
         using var ownerClient = CreateClient();
-        var ownerToken = await LoginAsAsync(ownerClient, "system_owner@businessesbjerg.com");
+        var ownerToken = await LoginAsAsync(ownerClient, "system_owner@businessesbjerg.dk");
         ownerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
 
-        var initialEmail = $"edit.{Guid.NewGuid():N}@businessesbjerg.com";
+        var initialEmail = $"edit.{Guid.NewGuid():N}@businessesbjerg.dk";
         var createRes = await ownerClient.PostAsJsonAsync(
             "/api/User",
             new CreateUserRequestDto("Before", "LastName", initialEmail, "Password123!", Role.Employee));
@@ -138,7 +138,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         Assert.NotNull(created);
         
         //2. ACT (happy) SystemOwner updates FirstName, LastName, and Email
-        var updatedEmail = $"after.{Guid.NewGuid():N}@businessesbjerg.com";
+        var updatedEmail = $"after.{Guid.NewGuid():N}@businessesbjerg.dk";
         var updateRes = await ownerClient.PutAsJsonAsync(
             $"/api/User/{created.Id}",
             new UpdateUserRequestDto("After", "Surname", updatedEmail));
@@ -154,7 +154,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         
         //Accountant must get 403 forbidden
         using var accountantClient = CreateClient();
-        var accountantToken = await LoginAsAsync(accountantClient, "accountant@businessesbjerg.com");
+        var accountantToken = await LoginAsAsync(accountantClient, "accountant@businessesbjerg.dk");
         accountantClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accountantToken);
 
         var forbiddenRes = await accountantClient.PutAsJsonAsync(
@@ -168,10 +168,10 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
     {
         //1. Arrange - Sign is as SystemOwner and create a disposable employee
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        var email = $"deactivate.{Guid.NewGuid():N}@businessesbjerg.com";
+        var email = $"deactivate.{Guid.NewGuid():N}@businessesbjerg.dk";
         var createRes = await client.PostAsJsonAsync(
             "/api/User",
             new CreateUserRequestDto("Temp", "Employee", email, "Password123!", Role.Employee));
@@ -207,7 +207,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         using var client = CreateClient();
         var loginRes = await client.PostAsJsonAsync(
             "/api/Auth/login",
-            new LoginRequestDto("system_owner@businessesbjerg.com", "Test1234"));
+            new LoginRequestDto("system_owner@businessesbjerg.dk", "Test1234"));
         loginRes.EnsureSuccessStatusCode();
 
         var auth = await loginRes.Content.ReadFromJsonAsync<AuthResponseDto>(JsonOptions);

@@ -116,9 +116,9 @@ public class UserService(AppDataConnection db, IPasswordHasher hasher)
     private async Task<string> ValidateUserEmailAsync(string email, Guid? excludeUserId = null)
     {
         string normalisedEmail = email.Trim().ToLower();
-        if (!normalisedEmail.EndsWith("@businessesbjerg.com", StringComparison.OrdinalIgnoreCase))
+        if (!normalisedEmail.EndsWith("@businessesbjerg.dk", StringComparison.OrdinalIgnoreCase))
         {
-            throw new ValidationException("Email must belong to the @businessesbjerg.com domain");
+            throw new ValidationException("Email must belong to the @businessesbjerg.dk domain");
         }
 
         bool emailExists = await db.Users.AnyAsync(u =>

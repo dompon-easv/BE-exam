@@ -37,7 +37,7 @@ public class AuthTests
             Id = Guid.NewGuid(),
             FirstName = "Anna",
             LastName = "Jensen",
-            Email = "anna.jensen@businessesbjerg.com",
+            Email = "anna.jensen@businessesbjerg.dk",
             Role = Role.Employee
         };
 

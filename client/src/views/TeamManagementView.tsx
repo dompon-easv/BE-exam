@@ -23,11 +23,15 @@ export function TeamManagementView({role}: TeamManagementViewProps) {
         try {
             const res = await MyApi.api.userGetUsers();
             const mapped: UserDto[] = (res.data || []).map((u) => {
-                const parts = (u.name || 'User').split(' ');
-                const initials = `${parts[0]?.[0] || ''}${parts[1]?.[0] || ''}`.toUpperCase();
+                const firstName = u.firstName || '';
+                const lastName = u.lastName || '';
+                const initials = `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase();
                 return {
                     id: u.id || '',
-                    fullName: u.name || '',
+                    firstName,
+                    lastName,
+                    email: u.email || '',
+                    fullName: `${firstName} ${lastName}`.trim() || 'User',
                     initials: initials || 'U',
                     role: u.role || 'Employee',
                     pendingRequestsCount: 0,
@@ -36,7 +40,7 @@ export function TeamManagementView({role}: TeamManagementViewProps) {
             });
             setUsers(mapped);
         } catch (err) {
-            showApiError(err, 'Failed to load vacation agreements.');
+            showApiError(err, 'Failed to load team members');
         }
     };
     useEffect(() => {
@@ -64,7 +68,8 @@ export function TeamManagementView({role}: TeamManagementViewProps) {
     }) => {
         try {
             await MyApi.api.userCreateUser({
-                name: `${firstName} ${lastName}`,
+                firstName,
+                lastName,
                 email: email,
                 password: 'Password123!', //initial temporary password                                                                                     
                 role: Role.Employee,

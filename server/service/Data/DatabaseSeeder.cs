@@ -41,7 +41,7 @@ public static class DatabaseSeeder
             Id = Guid.NewGuid(),
             FirstName = "Michael",
             LastName = "Brown",
-            Email = "system_owner@businessesbjerg.com",
+            Email = "system_owner@businessesbjerg.dk",
             PasswordHash = defaultPasswordHash,
             Role = Role.SystemOwner
         });
@@ -51,7 +51,7 @@ public static class DatabaseSeeder
             Id = Guid.NewGuid(),
             FirstName = "Sarah",
             LastName = "Black",
-            Email = "accountant@businessesbjerg.com",
+            Email = "accountant@businessesbjerg.dk",
             PasswordHash = defaultPasswordHash,
             Role = Role.Accountant
         });
@@ -62,7 +62,7 @@ public static class DatabaseSeeder
                 Id = Guid.NewGuid(),                                                                                                                                
                 FirstName = "Anna",      
                 LastName = "Jensen",
-                Email = "anna.jensen@businessesbjerg.com",                                                                                                          
+                Email = "anna.jensen@businessesbjerg.dk",                                                                                                          
                 PasswordHash = defaultPasswordHash,                                                                                                                 
                 Role = Role.Employee                                                                                                                                
             });                                                                                                                                                     
@@ -72,7 +72,7 @@ public static class DatabaseSeeder
                 Id = Guid.NewGuid(),                                                                                                                                
                 FirstName = "Mikkel", 
                 LastName = "Hansen",
-                Email = "mikkel.hansen@businessesbjerg.com",                                                                                                        
+                Email = "mikkel.hansen@businessesbjerg.dk",                                                                                                        
                 PasswordHash = defaultPasswordHash,                                                                                                                 
                 Role = Role.Employee                                                                                                                                
             });                                                                                                                                                     
