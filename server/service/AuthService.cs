@@ -16,7 +16,7 @@ public class AuthService(
         var user = await db.Users.FirstOrDefaultAsync(
             u => u.Email.ToLower() == dto.Email.Trim().ToLower());
 
-        if (user == null || !hasher.VerifyHashedPassword(dto.Password, user.PasswordHash))
+        if (user == null || !user.IsActive || !hasher.VerifyHashedPassword(dto.Password, user.PasswordHash))
         {
             throw new UnauthorizedAccessException("Invalid email or password");
         }

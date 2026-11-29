@@ -21,4 +21,7 @@ public class User
     
     [Column(columnName: "role"), NotNull] 
     public Role Role { get; set; }
+
+    [Column(columnName: "is_active"), NotNull]
+    public bool IsActive { get; set; } = true;
 }
