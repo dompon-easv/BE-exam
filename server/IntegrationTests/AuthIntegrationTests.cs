@@ -93,7 +93,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         var getUsersResponse = await client.GetAsync("/api/User");
         var createUserResponse = await client.PostAsJsonAsync(
             "/api/User",
-            new CreateUserRequestDto("New Emp", "new.emp@businessesbjerg.com", "password123", Role.Employee));
+            new CreateUserRequestDto("New","Emp", "new.emp@businessesbjerg.com", "password123", Role.Employee));
         
         Assert.Equal(HttpStatusCode.OK, getUsersResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, createUserResponse.StatusCode);
@@ -109,7 +109,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         var newEmail = $"test.{Guid.NewGuid():N}@businessesbjerg.com";
         var createResponse = await client.PostAsJsonAsync(
             "/api/User",
-            new CreateUserRequestDto("Test Employee", newEmail, "password123", Role.Employee));
+            new CreateUserRequestDto("Test","Employee", newEmail, "password123", Role.Employee));
         
         Assert.Equal(HttpStatusCode.Created , createResponse.StatusCode);
         
@@ -118,4 +118,111 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         var newUserToken = await LoginAsAsync(newClient, newEmail, "password123");
         Assert.Equal(3, newUserToken.Split('.').Length);
     }
+
+    [Fact]
+    public async Task SystemOwner_CanUpdateUser_AndAccountantIsForbidden()
+    {
+        //1. ARRANGE - Sign in as a SystemOwner and create employee to edit
+        using var ownerClient = CreateClient();
+        var ownerToken = await LoginAsAsync(ownerClient, "system_owner@businessesbjerg.com");
+        ownerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+
+        var initialEmail = $"edit.{Guid.NewGuid():N}@businessesbjerg.com";
+        var createRes = await ownerClient.PostAsJsonAsync(
+            "/api/User",
+            new CreateUserRequestDto("Before", "LastName", initialEmail, "Password123!", Role.Employee));
+        
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+
+        var created = await createRes.Content.ReadFromJsonAsync<UserResponseDto>(JsonOptions);
+        Assert.NotNull(created);
+        
+        //2. ACT (happy) SystemOwner updates FirstName, LastName, and Email
+        var updatedEmail = $"after.{Guid.NewGuid():N}@businessesbjerg.com";
+        var updateRes = await ownerClient.PutAsJsonAsync(
+            $"/api/User/{created.Id}",
+            new UpdateUserRequestDto("After", "Surname", updatedEmail));
+        
+        //3. ASSERT (happy) Verify 200 OK  and re-fetch from db
+        Assert.Equal(HttpStatusCode.OK, updateRes.StatusCode);
+        var fetched = await ownerClient.GetFromJsonAsync<UserResponseDto>($"/api/User/{created.Id}", JsonOptions);
+        Assert.NotNull(fetched);
+        Assert.Equal("After", fetched.FirstName);
+        Assert.Equal("Surname", fetched.LastName);
+        Assert.Equal(updatedEmail, fetched.Email);
+        Assert.Equal(Role.Employee, fetched.Role);
+        
+        //Accountant must get 403 forbidden
+        using var accountantClient = CreateClient();
+        var accountantToken = await LoginAsAsync(accountantClient, "accountant@businessesbjerg.com");
+        accountantClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accountantToken);
+
+        var forbiddenRes = await accountantClient.PutAsJsonAsync(
+            $"/api/User/{created.Id}",
+            new UpdateUserRequestDto("Hack", "Attempt", updatedEmail));
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task SystemOwner_CanDeactivateEmployee_AndDeactivatedUserCannotLogin()
+    {
+        //1. Arrange - Sign is as SystemOwner and create a disposable employee
+        using var client = CreateClient();
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var email = $"deactivate.{Guid.NewGuid():N}@businessesbjerg.com";
+        var createRes = await client.PostAsJsonAsync(
+            "/api/User",
+            new CreateUserRequestDto("Temp", "Employee", email, "Password123!", Role.Employee));
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+
+        var created = await createRes.Content.ReadFromJsonAsync<UserResponseDto>(JsonOptions);
+        Assert.NotNull(created);
+        
+        //2. ACT - SystemOwner soft-deletes the employee
+        var deleteRes = await client.DeleteAsync($"/api/User/{created.Id}");
+        
+        //3. ASSERT - 204 NoContent, hidden from GET endpoints and login return 401
+        Assert.Equal(HttpStatusCode.NoContent, deleteRes.StatusCode);
+
+        var getByIdRes = await client.GetAsync($"/api/User/{created.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, getByIdRes.StatusCode);
+
+        var allUsers = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
+        Assert.NotNull(allUsers);
+        Assert.DoesNotContain(allUsers , u => u.Id == created.Id);
+
+        using var loginClient = CreateClient();
+        var loginRes = await loginClient.PostAsJsonAsync(
+            "/api/Auth/login",
+            new LoginRequestDto(email, "Password123!"));
+        Assert.Equal(HttpStatusCode.Unauthorized, loginRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task SystemOwner_CannotDeactivateSystemOwner_AndUnknownIdReturnsNotFound()
+    {
+        //1. ARRANGE - sign in as SystemOwner and capture their own user id from AuthResponseDto
+        using var client = CreateClient();
+        var loginRes = await client.PostAsJsonAsync(
+            "/api/Auth/login",
+            new LoginRequestDto("system_owner@businessesbjerg.com", "Test1234"));
+        loginRes.EnsureSuccessStatusCode();
+
+        var auth = await loginRes.Content.ReadFromJsonAsync<AuthResponseDto>(JsonOptions);
+        Assert.NotNull(auth);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.Token);
+        
+        //2. ACT + ASSERT - deactivating SystemOwner must return 400 BadRequest
+        var selfDeleteRes = await client.DeleteAsync($"/api/User/{auth.id}");
+        Assert.Equal(HttpStatusCode.BadRequest, selfDeleteRes.StatusCode);
+        
+        //3. ACT + ASSERT - unknown GUID must return 404 NotFound
+        var missingRes = await client.DeleteAsync($"/api/User/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, missingRes.StatusCode);
+
+
+    }
+   
 }

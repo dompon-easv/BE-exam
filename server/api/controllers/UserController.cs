@@ -20,6 +20,39 @@ public class UserController(UserService service) : ControllerBase
         var users = await service.GetUsersAsync();
         return Ok(users);
     }
+    
+    [HttpGet("{id:guid}")]
+    [Authorize(Roles = $"{nameof(Role.Accountant)},{nameof(Role.SystemOwner)}")]
+    [ProducesResponseType(typeof(UserResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<UserResponseDto>> GetUserById(Guid id)
+    {
+        var user = await service.GetUserByIdAsync(id);
+        return Ok(user);
+    }
+
+    [HttpPut("{id:guid}")]
+    [Authorize(Roles = nameof(Role.SystemOwner))]
+    [ProducesResponseType(typeof(UserResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<UserResponseDto>> UpdateUser(Guid id, [FromBody] UpdateUserRequestDto dto)
+    {
+        var updatedUser = await service.UpdateUserAsync(id, dto);
+        return Ok(updatedUser);
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = nameof(Role.SystemOwner))]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> DeactivateUser(Guid id)
+    {
+        await service.DeactivateUserAsync(id);
+        return NoContent();
+    }
+    
 
     [HttpPost]         
     [Authorize(Roles = nameof(Role.SystemOwner))]

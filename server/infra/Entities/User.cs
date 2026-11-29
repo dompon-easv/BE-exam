@@ -9,8 +9,11 @@ public class User
     [Column("id")]
     public Guid Id { get; set; }
 
-    [Column(columnName: "name"), NotNull] 
-    public string Name { get; set; } = string.Empty;
+    [Column(columnName: "first_name"), NotNull] 
+    public string FirstName { get; set; } = string.Empty;
+    
+    [Column(columnName: "last_name"), NotNull] 
+    public string LastName { get; set; } = string.Empty;
 
     [Column(columnName: "email"), NotNull] 
     public string Email { get; set; } = string.Empty;

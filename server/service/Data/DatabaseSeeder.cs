@@ -39,7 +39,8 @@ public static class DatabaseSeeder
         await db.InsertAsync(new User
         {
             Id = Guid.NewGuid(),
-            Name = "Michael Brown",
+            FirstName = "Michael",
+            LastName = "Brown",
             Email = "system_owner@businessesbjerg.com",
             PasswordHash = defaultPasswordHash,
             Role = Role.SystemOwner
@@ -48,7 +49,8 @@ public static class DatabaseSeeder
         await db.InsertAsync(new User
         {
             Id = Guid.NewGuid(),
-            Name = "Sarah Black",
+            FirstName = "Sarah",
+            LastName = "Black",
             Email = "accountant@businessesbjerg.com",
             PasswordHash = defaultPasswordHash,
             Role = Role.Accountant
@@ -58,7 +60,8 @@ public static class DatabaseSeeder
             await db.InsertAsync(new User                                                                                                                           
             {                                                                                                                                                       
                 Id = Guid.NewGuid(),                                                                                                                                
-                Name = "Anna Jensen",                                                                                                                               
+                FirstName = "Anna",      
+                LastName = "Jensen",
                 Email = "anna.jensen@businessesbjerg.com",                                                                                                          
                 PasswordHash = defaultPasswordHash,                                                                                                                 
                 Role = Role.Employee                                                                                                                                
@@ -67,7 +70,8 @@ public static class DatabaseSeeder
             await db.InsertAsync(new User                                                                                                                           
             {                                                                                                                                                       
                 Id = Guid.NewGuid(),                                                                                                                                
-                Name = "Mikkel Hansen",                                                                                                                             
+                FirstName = "Mikkel", 
+                LastName = "Hansen",
                 Email = "mikkel.hansen@businessesbjerg.com",                                                                                                        
                 PasswordHash = defaultPasswordHash,                                                                                                                 
                 Role = Role.Employee                                                                                                                                

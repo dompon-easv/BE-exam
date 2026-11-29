@@ -26,7 +26,8 @@ public class AuthService(
 
         return new AuthResponseDto(
             user.Id,
-            user.Name,
+            user.FirstName,
+            user.LastName,
             user.Email,
             user.Role,
             token);
