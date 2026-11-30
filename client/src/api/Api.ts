@@ -76,12 +76,16 @@ export interface VacationAgreementResponseDto {
   title?: string;
   isMandatory?: boolean;
   isOffered?: boolean;
-  details?: VacationDetailDto | null;
+  details?: VacationDetailDto[];
 }
 
 export interface VacationDetailDto {
   /** @format guid */
   id?: string;
+  /** @format date */
+  validFrom?: string;
+  /** @format date */
+  validTo?: string | null;
   unit?: string | null;
   /** @format decimal */
   rate?: number | null;
@@ -133,6 +137,8 @@ export interface CreateVacationAgreementDto {
   usageEndMonth?: number | null;
   /** @format int32 */
   usageEndOffset?: number | null;
+  /** @format date */
+  validFrom?: string;
 }
 
 export interface UpdateVacationAgreementDto {
@@ -162,6 +168,8 @@ export interface UpdateVacationAgreementDto {
   usageEndMonth?: number | null;
   /** @format int32 */
   usageEndOffset?: number | null;
+  /** @format date */
+  validFrom?: string;
 }
 
 export interface ClosedDayDto {

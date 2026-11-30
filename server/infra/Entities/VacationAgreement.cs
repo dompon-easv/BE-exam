@@ -17,4 +17,5 @@ public class VacationAgreement
     
     [Column("is_offered"), NotNull]
     public bool IsOffered { get; set; }
+   
 }

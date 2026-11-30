@@ -48,5 +48,11 @@ public class VacationDetail
     [Column("usage_end_offset")]
     public int? UsageEndOffset { get; set; } //1 if end is in the following year
     
+     
+    [Column("valid_from"), NotNull]
+    public DateOnly ValidFrom { get; set; }
+
+    [Column("valid_to")]
+    public DateOnly? ValidTo { get; set; }
     
 }
