@@ -182,7 +182,8 @@ export interface UpsertClosedDayDto {
 export interface AuthResponseDto {
   /** @format guid */
   id?: string;
-  name?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
   role?: Role;
   token?: string;
@@ -206,13 +207,21 @@ export interface LoginRequestDto {
 export interface UserResponseDto {
   /** @format guid */
   id?: string;
-  name?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
   role?: Role;
 }
 
+export interface UpdateUserRequestDto {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+}
+
 export interface CreateUserRequestDto {
-  name?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
   password?: string;
   role?: Role;
@@ -488,6 +497,7 @@ export class Api<
      * @tags Contracts
      * @name ContractsGetContracts
      * @request GET:/api/Contracts/GetContracts
+     * @secure
      */
     contractsGetContracts: (
       query?: {
@@ -500,6 +510,7 @@ export class Api<
         path: `/api/Contracts/GetContracts`,
         method: "GET",
         query: query,
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -510,6 +521,7 @@ export class Api<
      * @tags Contracts
      * @name ContractsCreateContract
      * @request POST:/api/Contracts/CreateContract
+     * @secure
      */
     contractsCreateContract: (
       data: CreateContractDto,
@@ -519,6 +531,7 @@ export class Api<
         path: `/api/Contracts/CreateContract`,
         method: "POST",
         body: data,
+        secure: true,
         type: ContentType.Json,
         format: "json",
         ...params,
@@ -530,6 +543,7 @@ export class Api<
      * @tags Contracts
      * @name ContractsUpdateContract
      * @request PUT:/api/Contracts/UpdateContract
+     * @secure
      */
     contractsUpdateContract: (
       data: UpdateContractDto,
@@ -544,6 +558,7 @@ export class Api<
         method: "PUT",
         query: query,
         body: data,
+        secure: true,
         type: ContentType.Json,
         format: "json",
         ...params,
@@ -555,6 +570,7 @@ export class Api<
      * @tags Contracts
      * @name ContractsDeleteContract
      * @request DELETE:/api/Contracts/DeleteContract
+     * @secure
      */
     contractsDeleteContract: (
       query?: {
@@ -567,6 +583,7 @@ export class Api<
         path: `/api/Contracts/DeleteContract`,
         method: "DELETE",
         query: query,
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -829,6 +846,62 @@ export class Api<
         secure: true,
         type: ContentType.Json,
         format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags User
+     * @name UserGetUserById
+     * @request GET:/api/User/{id}
+     * @secure
+     */
+    userGetUserById: (id: string, params: RequestParams = {}) =>
+      this.request<UserResponseDto, ProblemDetails>({
+        path: `/api/User/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags User
+     * @name UserUpdateUser
+     * @request PUT:/api/User/{id}
+     * @secure
+     */
+    userUpdateUser: (
+      id: string,
+      data: UpdateUserRequestDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<UserResponseDto, ProblemDetails>({
+        path: `/api/User/${id}`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags User
+     * @name UserDeactivateUser
+     * @request DELETE:/api/User/{id}
+     * @secure
+     */
+    userDeactivateUser: (id: string, params: RequestParams = {}) =>
+      this.request<void, ProblemDetails>({
+        path: `/api/User/${id}`,
+        method: "DELETE",
+        secure: true,
         ...params,
       }),
   };

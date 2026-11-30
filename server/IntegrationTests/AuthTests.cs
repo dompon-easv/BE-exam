@@ -35,8 +35,9 @@ public class AuthTests
         var user = new User
         {
             Id = Guid.NewGuid(),
-            Name = "Anna Jensen",
-            Email = "anna.jensen@businessesbjerg.com",
+            FirstName = "Anna",
+            LastName = "Jensen",
+            Email = "anna.jensen@businessesbjerg.dk",
             Role = Role.Employee
         };
 
@@ -47,7 +48,7 @@ public class AuthTests
         Assert.Contains(JWTAuthorizationService.Audience, jwt.Audiences);
         Assert.Equal(user.Id.ToString(), jwt.Claims.First(c => c.Type == ClaimTypes.NameIdentifier).Value);
         Assert.Equal(user.Email, jwt.Claims.First(c => c.Type == ClaimTypes.Email).Value);
-        Assert.Equal(user.Name, jwt.Claims.First(c => c.Type == ClaimTypes.Name).Value);
+        Assert.Equal($"{user.FirstName} {user.LastName}", jwt.Claims.First(c => c.Type == ClaimTypes.Name).Value);
         Assert.Equal(nameof(Role.Employee), jwt.Claims.First(c=> c.Type ==ClaimTypes.Role).Value);
         Assert.True(jwt.ValidTo > DateTime.UtcNow.AddMinutes(55));
     }

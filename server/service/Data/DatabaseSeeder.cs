@@ -39,8 +39,9 @@ public static class DatabaseSeeder
         await db.InsertAsync(new User
         {
             Id = Guid.NewGuid(),
-            Name = "Michael Brown",
-            Email = "system_owner@businessesbjerg.com",
+            FirstName = "Michael",
+            LastName = "Brown",
+            Email = "system_owner@businessesbjerg.dk",
             PasswordHash = defaultPasswordHash,
             Role = Role.SystemOwner
         });
@@ -48,8 +49,9 @@ public static class DatabaseSeeder
         await db.InsertAsync(new User
         {
             Id = Guid.NewGuid(),
-            Name = "Sarah Black",
-            Email = "accountant@businessesbjerg.com",
+            FirstName = "Sarah",
+            LastName = "Black",
+            Email = "accountant@businessesbjerg.dk",
             PasswordHash = defaultPasswordHash,
             Role = Role.Accountant
         });
@@ -58,8 +60,9 @@ public static class DatabaseSeeder
             await db.InsertAsync(new User                                                                                                                           
             {                                                                                                                                                       
                 Id = Guid.NewGuid(),                                                                                                                                
-                Name = "Anna Jensen",                                                                                                                               
-                Email = "anna.jensen@businessesbjerg.com",                                                                                                          
+                FirstName = "Anna",      
+                LastName = "Jensen",
+                Email = "anna.jensen@businessesbjerg.dk",                                                                                                          
                 PasswordHash = defaultPasswordHash,                                                                                                                 
                 Role = Role.Employee                                                                                                                                
             });                                                                                                                                                     
@@ -67,8 +70,9 @@ public static class DatabaseSeeder
             await db.InsertAsync(new User                                                                                                                           
             {                                                                                                                                                       
                 Id = Guid.NewGuid(),                                                                                                                                
-                Name = "Mikkel Hansen",                                                                                                                             
-                Email = "mikkel.hansen@businessesbjerg.com",                                                                                                        
+                FirstName = "Mikkel", 
+                LastName = "Hansen",
+                Email = "mikkel.hansen@businessesbjerg.dk",                                                                                                        
                 PasswordHash = defaultPasswordHash,                                                                                                                 
                 Role = Role.Employee                                                                                                                                
             });                                                                                                                                                     
