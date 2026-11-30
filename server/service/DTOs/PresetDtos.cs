@@ -8,12 +8,15 @@ namespace service.DTOs;
     string Title,
     bool IsMandatory,
     bool IsOffered,
-    VacationDetailDto? Details);
+    List<VacationDetailDto> Details
+    );
 
     
     //nested above
     public record VacationDetailDto(
         Guid Id,
+        DateOnly ValidFrom,
+        DateOnly? ValidTo,
         string? Unit,
         decimal? Rate,
         int? EarningStartDay,
@@ -67,7 +70,10 @@ namespace service.DTOs;
         
         [Range(1, 12, ErrorMessage = "Month must be between 1 and 12.")]
         int? UsageEndMonth,
-        int? UsageEndOffset
+        int? UsageEndOffset,
+        
+        [Required(ErrorMessage = "ValidFrom date is required.")]
+        DateOnly ValidFrom
     );
 
     //if the company changes their policy on existing vacation agreements
@@ -109,7 +115,10 @@ namespace service.DTOs;
         
         [Range(1, 12, ErrorMessage = "Month must be between 1 and 12.")]
         int? UsageEndMonth,
-        int? UsageEndOffset
+        int? UsageEndOffset,
+        
+        [Required(ErrorMessage = "ValidFrom date is required.")]
+        DateOnly ValidFrom
     );
 
 

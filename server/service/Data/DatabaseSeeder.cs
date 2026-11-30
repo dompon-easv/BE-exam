@@ -3,6 +3,7 @@ using infra.Entities;
 using LinqToDB;
 using LinqToDB.Async;
 using service.Security;
+using LinqToDB.Data;
 
 namespace service.Data;
 
@@ -18,7 +19,6 @@ public static class DatabaseSeeder
         await db.CreateTableAsync<ClosedDay>(tableOptions: TableOptions.CreateIfNotExists);
         await db.CreateTableAsync<Contract>(tableOptions: TableOptions.CreateIfNotExists);
         await db.CreateTableAsync<WorkSchedule>(tableOptions: TableOptions.CreateIfNotExists);
-
         await SeedUsersAsync(db, hasher);
         await SeedAgreementsAsync(db);
         await SeedClosedDaysAsync(db);
@@ -104,6 +104,8 @@ public static class DatabaseSeeder
         {
             Id = Guid.NewGuid(),
             AgreementId = holidayActId,
+            ValidFrom = new DateOnly(2026, 1, 1),
+            ValidTo = null,
             Unit = "DAYS",
             Rate = 2.08m,
             EarningStartDay = 1,
@@ -132,6 +134,8 @@ public static class DatabaseSeeder
         {
             Id = Guid.NewGuid(),
             AgreementId = klAgreementId,
+            ValidFrom = new DateOnly(2026, 1, 1),
+            ValidTo = null,
             Unit = "HOURS",
             Rate = 3.083m,
             EarningStartDay = 1,
@@ -145,6 +149,7 @@ public static class DatabaseSeeder
             UsageEndMonth = 4,
             UsageEndOffset = 1
         });
+        
 
         await transaction.CommitAsync(); // we're using transaction here to ensure the data is whole
         //we dont want to have vacation policy inserted without details
