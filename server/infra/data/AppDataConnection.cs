@@ -16,4 +16,8 @@ public class AppDataConnection : DataConnection
     public ITable<ClosedDay> ClosedDays => this.GetTable<ClosedDay>();
     public ITable<Contract> Contracts => this.GetTable<Contract>();
     public ITable<WorkSchedule> WorkSchedules => this.GetTable<WorkSchedule>();
+
+    public ITable<HolidayBalance> HolidayBalances => this.GetTable<HolidayBalance>();
+    public ITable<HolidayRequest> HolidayRequests => this.GetTable<HolidayRequest>();
+    public ITable<HolidayTransferRequest> HolidayTransferRequests => this.GetTable<HolidayTransferRequest>();
 }
