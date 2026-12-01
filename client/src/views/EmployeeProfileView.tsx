@@ -89,12 +89,15 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
     const { id } = useParams<{ id: string }>();
 
     const [employee, setEmployee] = useState<UserDto>({
-        id: id || 'user-1',
-        initials: 'AJ',
-        fullName: 'Anna Jensen',
-        role: 'EMPLOYEE',
-        pendingRequestsCount: 1,
-        status: 'needs-attention',
+        id: id || '',
+        firstName: '',
+        lastName: '',
+        email: '',
+        initials: '',
+        fullName: 'Loading...',
+        role: 'Employee',
+        pendingRequestsCount: 0,
+        status: 'on-track',
     });
 
     const [periods, setPeriods] = useState<PeriodState[]>(INITIAL_PERIODS);
@@ -124,10 +127,35 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
             setLoadingContracts(false);
         }
     }, [id]);
+    
+    const loadUser = useCallback(async () =>{
+        if(!id) return;
+        try{
+            const res = await MyApi.api.userGetUserById(id);
+            const u = res.data;
+            const firstName = u.firstName || '';
+            const lastName = u.lastName || '';
+            const initials = `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase();
+            setEmployee({
+                id: u.id || id,
+                firstName,
+                lastName,
+                email: u.email || '',
+                fullName: `${firstName} ${lastName}`.trim(),
+                initials: initials || 'U',
+                role: u.role || 'Employee',
+                pendingRequestsCount: 0,
+                status: 'on-track',
+            });
+        } catch (err) {
+            showApiError(err, 'Failed to load employee.');
+        }
+    }, [id]);
 
     useEffect(() => {
+        loadUser();
         loadContracts();
-    }, [loadContracts]);
+    }, [loadUser,loadContracts]);
 
     const handleApprove = (reqId: string) => {
         alert(`Approved request ${reqId}`);
@@ -144,18 +172,51 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
         setIsModalOpen(true);
     };
 
-    const handleSaveUser = ({ firstName, lastName }: { firstName: string; lastName: string }) => {
-        const fullName = `${firstName} ${lastName}`;
-        const initials = `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase();
-
-        setEmployee((prev) => ({
-            ...prev,
-            fullName,
-            initials,
-        }));
-
-        setIsModalOpen(false);
-    };
+    const handleSaveUser = async ({
+        firstName,
+        lastName,
+        email,
+        }: {
+        firstName: string;
+        lastName: string;
+        email: string;
+    }) => {
+        if (!id) return;
+        try {
+            const res = await MyApi.api.userUpdateUser(id, {
+                firstName,
+                lastName,
+                email,
+            });
+            const u = res.data;
+            const updatedFirst = u.firstName || firstName;
+            const updatedLast = u.lastName || lastName;
+            setEmployee((prev) => ({
+                ...prev,
+                firstName: updatedFirst,
+                lastName: updatedLast,
+                email: u.email || email,
+                fullName: `${updatedFirst} ${updatedLast}`.trim(),
+                initials: `${updatedFirst[0] || ''}${updatedLast[0] || ''}`.toUpperCase() || 'U',
+            }));
+            setIsModalOpen(false);
+        } catch (err) {
+            showApiError(err, 'Failed to update employee.');
+        }
+    }
+    
+    const handleDeactivateUser = async (userId: string) => {
+        if (!window.confirm(`Deactivate${employee.fullName}? They will no longer be able to sign in`)){
+            return;
+        }
+        try {
+            await MyApi.api.userDeactivateUser(userId);
+            setIsModalOpen(false);
+            navigate('/users');
+        } catch (err){
+            showApiError(err,'Failed to deactivate employee.')
+        }
+        };
 
     const handleTransferHours = ({
                                      fromId,
@@ -342,6 +403,7 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
                     userToEdit={userToEdit}
                     onClose={() => setIsModalOpen(false)}
                     onSave={handleSaveUser}
+                    onDeactivate={handleDeactivateUser}
                 />
             )}
 

@@ -9,7 +9,8 @@ namespace service.DTOs;
 
     public record AuthResponseDto(
         Guid id,
-        string Name,
+        string FirstName,
+        string LastName,
         string Email,
         Role Role,
         string Token ); //jwt
