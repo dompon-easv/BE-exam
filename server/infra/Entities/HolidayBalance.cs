@@ -28,16 +28,16 @@ public class HolidayBalance
     public DateOnly UsageEnd { get; set; }
     
     [Column("accrued_hours"),NotNull]
-    public DateOnly AccruedHours { get; set; }
+    public decimal AccruedHours { get; set; }
     
     [Column("used_hours"),NotNull]
-    public DateOnly UsedHours { get; set; }
+    public decimal UsedHours { get; set; }
     
     [Column("transferred_in_hours"),NotNull] //hours moved from the previous period
-    public DateOnly TransferredInHours { get; set; }
+    public decimal TransferredInHours { get; set; }
     
     [Column("transferred_out_hours"),NotNull] //hours moved to the next period
-    public DateOnly TransferredOutHours { get; set; }
+    public decimal TransferredOutHours { get; set; }
     
 
 }

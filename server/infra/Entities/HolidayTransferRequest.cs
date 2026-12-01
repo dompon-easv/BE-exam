@@ -21,8 +21,8 @@ public class HolidayTransferRequest
     [Column("from_balance_id"), NotNull]                                                                                                                                      
     public Guid FromBalanceId { get; set; }                                                                                                                                   
                                                                                                                                                                               
-    [Column("to_balance_id"), NotNull]                                                                                                                                        
-    public Guid ToBalanceId { get; set; }                                                                                                                                     
+    [Column("to_balance_id"), Nullable]                                                                                                                                        
+    public Guid? ToBalanceId { get; set; }                                                                                                                                     
                                                                                                                                                                               
     [Column("hours"), NotNull]                                                                                                                                                
     public decimal Hours { get; set; }                                                                                                                                        
