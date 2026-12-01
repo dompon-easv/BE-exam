@@ -1,0 +1,264 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using infra.Entities;
+using Microsoft.AspNetCore.Identity;
+using service.DTOs;
+
+namespace integrationTests;
+
+public class ContractIntegrationTests(CustomWebApplicationFactory factory)
+    : IClassFixture<CustomWebApplicationFactory>
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private HttpClient CreateClient() => factory.CreateClient();
+
+    private async Task<string> LoginAsAsync(HttpClient client, string email, string password = "Test1234")
+    {
+        var response = await client.PostAsJsonAsync("/api/Auth/login", new LoginRequestDto(email, password));
+        response.EnsureSuccessStatusCode();
+
+        var auth = await response.Content.ReadFromJsonAsync<AuthResponseDto>(JsonOptions);
+        Assert.NotNull(auth);
+        return auth.Token;
+    }
+
+    [Fact]
+    public async Task Employee_CanReadOwnContract_ModifyingForbidden()
+    {
+        using var client = CreateClient();
+        var token = await LoginAsAsync(client, "anna.jensen@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
+        var annaId = Guid.Parse(jwt.Claims.First(c => c.Type == ClaimTypes.NameIdentifier).Value);
+
+        var allContracts = await client.GetFromJsonAsync<List<ContractResponseDto>>(
+            $"/api/Contracts/GetContracts?userId={annaId}", JsonOptions);
+        Assert.NotNull(allContracts);
+        Assert.All(allContracts, c => Assert.Equal(annaId, c.UserId));
+
+        var dto = new CreateContractDto(
+            UserId: annaId,
+            Fte: 1.0m,
+            ValidFrom: DateOnly.FromDateTime(DateTime.Now),
+            ValidTo: DateOnly.FromDateTime(DateTime.Now).AddDays(365),
+            WorkSchedules: new List<UpsertWorkScheduleDto>
+            {
+                new(Weekday: 1, Hours: 8),
+                new(Weekday: 2, Hours: 8),
+                new(Weekday: 3, Hours: 8),
+                new(Weekday: 4, Hours: 8),
+                new(Weekday: 5, Hours: 5)
+            });
+
+        var createResponse = await client.PostAsJsonAsync("/api/Contracts/CreateContract", dto);
+        Assert.Equal(HttpStatusCode.Forbidden, createResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task SystemOwner_CanCreateContract_AndReadIt()
+    {
+        using var client = CreateClient();
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // 1. Create a fresh employee without existing contracts
+        var uniqueEmail = $"contract.test.{Guid.NewGuid():N}@businessesbjerg.dk";
+        var userRes = await client.PostAsJsonAsync("/api/User", 
+            new CreateUserRequestDto(
+                FirstName:"Test",
+                LastName:"Employee",
+                Email: uniqueEmail,
+                Password: "Test1234",
+                Role: Role.Employee
+                ));
+        userRes.EnsureSuccessStatusCode();
+        var testUser = await userRes.Content.ReadFromJsonAsync<UserResponseDto>(JsonOptions);
+        var targetUserId = testUser!.Id;
+
+        // 2. Create the contract
+        var dto = new CreateContractDto(
+            UserId: targetUserId,
+            Fte: 1.0m,
+            ValidFrom: DateOnly.FromDateTime(DateTime.Now),
+            ValidTo: DateOnly.FromDateTime(DateTime.Now).AddDays(365),
+            WorkSchedules: new List<UpsertWorkScheduleDto>
+            {
+                new(Weekday: 1, Hours: 8),
+                new(Weekday: 2, Hours: 8),
+                new(Weekday: 3, Hours: 8),
+                new(Weekday: 4, Hours: 8),
+                new(Weekday: 5, Hours: 5)
+            });
+
+        var createResponse = await client.PostAsJsonAsync("/api/Contracts/CreateContract", dto);
+        var error = await createResponse.Content.ReadAsStringAsync();
+        Assert.True(createResponse.IsSuccessStatusCode, error);
+
+        var created = await createResponse.Content.ReadFromJsonAsync<ContractResponseDto>(JsonOptions);
+        Assert.NotNull(created);
+
+        // 3. Read it back
+        var allContracts = await client.GetFromJsonAsync<List<ContractResponseDto>>(
+            $"/api/Contracts/GetContracts?userId={targetUserId}", JsonOptions);
+        Assert.NotNull(allContracts);
+        Assert.NotEmpty(allContracts);
+        Assert.Contains(allContracts, c => c.Id == created.Id);
+    }
+
+    [Fact]
+    public async Task CreateContract_IncorrectHourBalance_ReturnsBadRequest()
+    {
+        using var client = CreateClient();
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var users = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
+        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.dk").Id;
+
+
+        var dto = new CreateContractDto(
+            UserId: annaId,
+            Fte: 1.0m,
+            ValidFrom: DateOnly.FromDateTime(DateTime.Now),
+            ValidTo: DateOnly.FromDateTime(DateTime.Now).AddDays(365),
+            WorkSchedules: new List<UpsertWorkScheduleDto>
+            {
+                new(Weekday: 1, Hours: 8),
+                new(Weekday: 2, Hours: 8),
+                new(Weekday: 3, Hours: 8),
+                new(Weekday: 4, Hours: 8),
+                new(Weekday: 5, Hours: 1)
+            });
+
+        var createResponse = await client.PostAsJsonAsync("/api/Contracts/CreateContract", dto);
+        Assert.Equal(HttpStatusCode.BadRequest, createResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateContract_InvalidDates_ReturnsBadRequest()
+    {
+        using var client = CreateClient();
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var users = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
+        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.dk").Id;
+
+
+        var dto = new CreateContractDto(
+            UserId: annaId,
+            Fte: 1.0m,
+            ValidFrom: DateOnly.FromDateTime(DateTime.Now),
+            ValidTo: DateOnly.FromDateTime(DateTime.Now).AddDays(-1),
+            WorkSchedules: new List<UpsertWorkScheduleDto>
+            {
+                new(Weekday: 1, Hours: 8),
+                new(Weekday: 2, Hours: 8),
+                new(Weekday: 3, Hours: 8),
+                new(Weekday: 4, Hours: 8),
+                new(Weekday: 5, Hours: 5)
+            });
+
+        var createResponse = await client.PostAsJsonAsync("/api/Contracts/CreateContract", dto);
+        Assert.Equal(HttpStatusCode.BadRequest, createResponse.StatusCode);
+
+
+    }
+
+    [Fact]
+    public async Task CreateContract_OverlappingDates_ReturnsBadRequest()
+    {
+        using var client = CreateClient();
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var users = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
+        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.dk").Id;
+
+
+        var dto = new CreateContractDto(
+            UserId: annaId,
+            Fte: 1.0m,
+            ValidFrom: DateOnly.FromDateTime(DateTime.Now),
+            ValidTo: DateOnly.FromDateTime(DateTime.Now).AddDays(100),
+            WorkSchedules: new List<UpsertWorkScheduleDto>
+            {
+                new(Weekday: 1, Hours: 8),
+                new(Weekday: 2, Hours: 8),
+                new(Weekday: 3, Hours: 8),
+                new(Weekday: 4, Hours: 8),
+                new(Weekday: 5, Hours: 5)
+            });
+
+        var createResponse = await client.PostAsJsonAsync("/api/Contracts/CreateContract", dto);
+        Assert.Equal(HttpStatusCode.OK, createResponse.StatusCode);
+        
+        var newDto = new CreateContractDto(
+            UserId: annaId,
+            Fte: 1.0m,
+            ValidFrom: DateOnly.FromDateTime(DateTime.Now).AddDays(50),
+            ValidTo: DateOnly.FromDateTime(DateTime.Now).AddDays(150),
+            WorkSchedules: new List<UpsertWorkScheduleDto>
+            {
+                new(Weekday: 1, Hours: 8),
+                new(Weekday: 2, Hours: 8),
+                new(Weekday: 3, Hours: 8),
+                new(Weekday: 4, Hours: 8),
+                new(Weekday: 5, Hours: 5)
+            });
+        
+        var createNewResponse = await client.PostAsJsonAsync("/api/Contracts/CreateContract", newDto);
+        Assert.Equal(HttpStatusCode.BadRequest, createNewResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteContract_FutureDate_Succeeds()
+    {
+        using var client = CreateClient();
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var users = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
+        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.dk").Id;
+
+
+        var dto = new CreateContractDto(
+            UserId: annaId,
+            Fte: 1.0m,
+            ValidFrom: DateOnly.FromDateTime(DateTime.Now).AddDays(1),
+            ValidTo: DateOnly.FromDateTime(DateTime.Now).AddDays(100),
+            WorkSchedules: new List<UpsertWorkScheduleDto>
+            {
+                new(Weekday: 1, Hours: 8),
+                new(Weekday: 2, Hours: 8),
+                new(Weekday: 3, Hours: 8),
+                new(Weekday: 4, Hours: 8),
+                new(Weekday: 5, Hours: 5)
+            });
+
+        var createResponse = await client.PostAsJsonAsync("/api/Contracts/CreateContract", dto);
+        Assert.Equal(HttpStatusCode.OK, createResponse.StatusCode);
+        
+        var created = await createResponse.Content.ReadFromJsonAsync<ContractResponseDto>(JsonOptions);
+        Assert.NotNull(created);
+        
+        var deleteResponse = await client.DeleteAsync($"/api/Contracts/DeleteContract?id={created.Id}");
+
+        var allContracts = await client.GetFromJsonAsync<List<ContractResponseDto>>(
+            $"/api/Contracts/GetContracts?userId={annaId}", JsonOptions);
+        Assert.NotNull(allContracts);
+        Assert.DoesNotContain(allContracts, c => c.Id == created.Id);
+
+    }
+
+
+}
