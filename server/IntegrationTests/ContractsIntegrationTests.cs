@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using infra.Entities;
+using Microsoft.AspNetCore.Identity;
 using service.DTOs;
 
 namespace integrationTests;
@@ -72,7 +73,12 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
         // 1. Create a fresh employee without existing contracts
         var uniqueEmail = $"contract.test.{Guid.NewGuid():N}@businessesbjerg.com";
         var userRes = await client.PostAsJsonAsync("/api/User", 
-            new CreateUserRequestDto("Test Employee", uniqueEmail, "Test1234", Role.Employee));
+            new CreateUserRequestDto(
+                Name:"Test Employee",
+                Email: uniqueEmail,
+                Password: "Test1234",
+                Role: Role.Employee
+                ));
         userRes.EnsureSuccessStatusCode();
         var testUser = await userRes.Content.ReadFromJsonAsync<UserResponseDto>(JsonOptions);
         var targetUserId = testUser!.Id;

@@ -202,7 +202,7 @@ public class PresetsIntegrationTests(CustomWebApplicationFactory factory)
         var future = today.AddDays(30);
         var allAgreements = await client.GetFromJsonAsync<List<VacationAgreementResponseDto>>(
             "/api/Presets/GetAgreements", JsonOptions);
-        var updated = allAgreements.FirstOrDefault(a => a.Id == created.Id);
+        var updated = allAgreements!.FirstOrDefault(a => a.Id == created.Id);
         Assert.NotNull(updated);
         Assert.Equal(2, updated.Details.Count);
 
@@ -251,7 +251,7 @@ public class PresetsIntegrationTests(CustomWebApplicationFactory factory)
         var allAgreements = await client.GetFromJsonAsync<List<VacationAgreementResponseDto>>(
             "/api/Presets/GetAgreements", JsonOptions);
         Assert.Equal(HttpStatusCode.OK, deleteResponse.StatusCode);
-        var deleted = allAgreements.FirstOrDefault(a => a.Id == created.Id);
+        var deleted = allAgreements!.FirstOrDefault(a => a.Id == created.Id);
         Assert.NotNull(deleted);
         Assert.False(deleted.IsOffered);
         Assert.Equal(today, deleted.Details.Single().ValidTo);
