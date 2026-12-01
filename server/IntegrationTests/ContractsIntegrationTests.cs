@@ -35,7 +35,7 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
     public async Task Employee_CanReadOwnContract_ModifyingForbidden()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "anna.jensen@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "anna.jensen@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(token);
         var annaId = Guid.Parse(jwt.Claims.First(c => c.Type == ClaimTypes.NameIdentifier).Value);
@@ -67,14 +67,15 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
     public async Task SystemOwner_CanCreateContract_AndReadIt()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         // 1. Create a fresh employee without existing contracts
-        var uniqueEmail = $"contract.test.{Guid.NewGuid():N}@businessesbjerg.com";
+        var uniqueEmail = $"contract.test.{Guid.NewGuid():N}@businessesbjerg.dk";
         var userRes = await client.PostAsJsonAsync("/api/User", 
             new CreateUserRequestDto(
-                Name:"Test Employee",
+                FirstName:"Test",
+                LastName:"Employee",
                 Email: uniqueEmail,
                 Password: "Test1234",
                 Role: Role.Employee
@@ -117,11 +118,11 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
     public async Task CreateContract_IncorrectHourBalance_ReturnsBadRequest()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var users = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
-        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.com").Id;
+        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.dk").Id;
 
 
         var dto = new CreateContractDto(
@@ -146,11 +147,11 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
     public async Task CreateContract_InvalidDates_ReturnsBadRequest()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var users = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
-        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.com").Id;
+        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.dk").Id;
 
 
         var dto = new CreateContractDto(
@@ -177,11 +178,11 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
     public async Task CreateContract_OverlappingDates_ReturnsBadRequest()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var users = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
-        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.com").Id;
+        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.dk").Id;
 
 
         var dto = new CreateContractDto(
@@ -223,11 +224,11 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
     public async Task DeleteContract_FutureDate_Succeeds()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var users = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
-        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.com").Id;
+        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.dk").Id;
 
 
         var dto = new CreateContractDto(

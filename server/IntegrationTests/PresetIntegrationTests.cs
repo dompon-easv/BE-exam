@@ -34,7 +34,7 @@ public class PresetsIntegrationTests(CustomWebApplicationFactory factory)
     {
         // Arrange
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -79,7 +79,7 @@ public class PresetsIntegrationTests(CustomWebApplicationFactory factory)
         //arrange
         using var client = CreateClient();
         
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -114,7 +114,7 @@ public class PresetsIntegrationTests(CustomWebApplicationFactory factory)
         //arrange
         using var client = CreateClient();
 
-        var token = await LoginAsAsync(client, "accountant@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "accountant@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -152,7 +152,7 @@ public class PresetsIntegrationTests(CustomWebApplicationFactory factory)
     public async Task UpdateAgreement_WithFutureValidFrom_ClosesCurrentAgreement()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -220,7 +220,7 @@ public class PresetsIntegrationTests(CustomWebApplicationFactory factory)
     public async Task DeleteAgreement_Optional_ChangesIsOfferedToFalse()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -261,7 +261,7 @@ public class PresetsIntegrationTests(CustomWebApplicationFactory factory)
     public async Task DeleteAgreement_FutureValidFrom_Deletes()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -299,7 +299,7 @@ public class PresetsIntegrationTests(CustomWebApplicationFactory factory)
     public async Task DeleteAgreement_IsMandatory_ReturnsBadRequest()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -334,7 +334,7 @@ public class PresetsIntegrationTests(CustomWebApplicationFactory factory)
     public async Task CanCreateReadAndDeleteClosedDay()
     {
         using var client = CreateClient();
-        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.com");
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
