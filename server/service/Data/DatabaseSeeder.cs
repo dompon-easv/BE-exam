@@ -19,7 +19,7 @@ public static class DatabaseSeeder
         await db.CreateTableAsync<ClosedDay>(tableOptions: TableOptions.CreateIfNotExists);
         await db.CreateTableAsync<Contract>(tableOptions: TableOptions.CreateIfNotExists);
         await db.CreateTableAsync<WorkSchedule>(tableOptions: TableOptions.CreateIfNotExists);
-        await db.CreateTableAsync<HolidayBalance>(tableOptions: TableOptions.CreateIfNotExists);
+        await db.CreateTableAsync<HolidayPeriod>(tableOptions: TableOptions.CreateIfNotExists);
         await db.CreateTableAsync<HolidayRequest>(tableOptions: TableOptions.CreateIfNotExists);
         await db.CreateTableAsync<HolidayTransferRequest>(tableOptions: TableOptions.CreateIfNotExists);
         await SeedUsersAsync(db, hasher);

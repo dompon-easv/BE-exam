@@ -2,10 +2,10 @@ using LinqToDB.Mapping;
 
 namespace infra.Entities;
 
-[Table("holiday_balances")]
-public class HolidayBalance
+[Table("holiday_periods")]
+public class HolidayPeriod
 {
-    [PrimaryKey] 
+    [PrimaryKey]
     [Column("id")] 
     public Guid Id { get; set; } = Guid.NewGuid();
     
@@ -26,18 +26,6 @@ public class HolidayBalance
     
     [Column("usage_end"),NotNull]
     public DateOnly UsageEnd { get; set; }
-    
-    [Column("accrued_hours"),NotNull]
-    public decimal AccruedHours { get; set; }
-    
-    [Column("used_hours"),NotNull]
-    public decimal UsedHours { get; set; }
-    
-    [Column("transferred_in_hours"),NotNull] //hours moved from the previous period
-    public decimal TransferredInHours { get; set; }
-    
-    [Column("transferred_out_hours"),NotNull] //hours moved to the next period
-    public decimal TransferredOutHours { get; set; }
     
 
 }
