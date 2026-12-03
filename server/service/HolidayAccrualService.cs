@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices.Marshalling;
 using infra.Entities;
 using service.interfaces;
 
@@ -42,7 +43,18 @@ public class HolidayAccrualService : IHolidayAccrualService
         int year,
         int month)
     {
-        throw new NotImplementedException();
+        if (month <= 1 || month > 12) throw new ArgumentOutOfRangeException(nameof(month),"Month must be between 1 and 12.");
+        var monthStart = new DateOnly(year, month, 1);
+        var monthEnd = new DateOnly(year, month, DateTime.DaysInMonth(year, month));
+        DateOnly effectiveStart = contractStart > monthStart ? contractStart : monthStart;
+        DateOnly effectiveEnd = (contractEnd.HasValue && contractEnd.Value < monthEnd)
+            ? contractEnd.Value
+            : monthEnd; 
+        
+        if (effectiveEnd < effectiveStart)
+            return 0;
+
+        return effectiveEnd.DayNumber - effectiveStart.DayNumber + 1;
     }
 
     public HolidayPeriod CreateHolidayPeriod(
@@ -51,7 +63,48 @@ public class HolidayAccrualService : IHolidayAccrualService
         int year,
         int month)
     {
-        throw new NotImplementedException();
+        if (month is < 1 or > 12) throw new ArgumentOutOfRangeException(nameof(month), "Month must be between 1 and 12.");
+        if (!detail.EarningStartDay.HasValue || !detail.EarningStartMonth.HasValue ||
+            !detail.EarningEndDay.HasValue || !detail.EarningEndMonth.HasValue ||
+            !detail.UsageStartDay.HasValue || !detail.UsageStartMonth.HasValue ||
+            !detail.UsageEndDay.HasValue || !detail.UsageEndMonth.HasValue)
+        {
+            throw new InvalidOperationException("Vacation detail is missing required period configuration.");
+        }
+        
+        int earnStartMonth = detail.EarningStartMonth.Value;
+        int earnStartDay = detail.EarningStartDay.Value;
+        
+        int startYear = month < earnStartMonth ? year - 1 : year; //if the month is before the period start month, it belongs to the previous period
+        int usageStartMonth = detail.UsageStartMonth.Value;
+        int usageStartDay = detail.UsageStartDay.Value;
+        int usageStartYear = usageStartMonth < earnStartMonth ? startYear + 1 : startYear;
+        
+        int earnEndYear = startYear + (detail.EarningEndOffset ?? 0);
+        int usageEndYear = usageStartYear + (detail.UsageEndOffset ?? 0);
+        
+        DateOnly earnStart = BuildDate(startYear, earnStartMonth, earnStartDay);
+        DateOnly earnEnd = BuildDate(earnEndYear, detail.EarningEndMonth.Value, detail.EarningEndDay.Value);
+        DateOnly useStart = BuildDate(usageStartYear, usageStartMonth, usageStartDay);
+        DateOnly useEnd = BuildDate(usageEndYear, detail.UsageEndMonth.Value, detail.UsageEndDay.Value);
+        
+        return new HolidayPeriod
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            AgreementId = detail.AgreementId,
+            EarningStart = earnStart,
+            EarningEnd = earnEnd,
+            UsageStart = useStart,
+            UsageEnd = useEnd
+        };
+    }
+
+    private static DateOnly BuildDate(int year, int month, int day)
+    {
+        var maxDays = DateTime.DaysInMonth(year, month);
+        var dayOfMonth = Math.Clamp(day, 1, maxDays);
+        return new DateOnly(year, month, dayOfMonth);
     }
     // TODO (Step 2A.1): Implement CountActiveDaysInMonth(DateOnly contractStart, DateOnly? contractEnd, int year, int month)
     // 1. Guard: throw ArgumentOutOfRangeException if month is not 1..12.
