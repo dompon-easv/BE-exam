@@ -56,6 +56,7 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<IPresetService, PresetService>();
 builder.Services.AddScoped<IContractService, ContractService>();
+// TODO (#22 Step 2B/2C): Register IHolidayAccrualService, IHolidayAccrualProcessor, and AddHostedService<MonthlyHolidayAccrualWorker>().
 builder.Services.AddControllers();
 
 // Configure JSON serializer to emit string enum values instead of numbers   
