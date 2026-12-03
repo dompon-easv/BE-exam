@@ -26,6 +26,7 @@ public static class DatabaseSeeder
         await SeedUsersAsync(db, hasher);
         await SeedAgreementsAsync(db);
         await SeedClosedDaysAsync(db);
+        await SeedAgreementsAsync(db);
     }
 
     private static async Task SeedUsersAsync(AppDataConnection db, IPasswordHasher hasher)
@@ -179,5 +180,46 @@ public static class DatabaseSeeder
             Name = "New Year's Eve",
             IsManual = true
         }); //no transaction here - days do not depend on each other in anyy way
+    }
+    
+    private static async Task SeedContractsAndSchedulesAsync(AppDataConnection db)
+    {
+        if (await db.GetTable<Contract>().AnyAsync())
+            return;
+
+        await using var transaction = await db.BeginTransactionAsync();
+
+        // Grab the seeded employees
+        var employees = await db.GetTable<User>()
+            .Where(u => u.Role == Role.Employee)
+            .ToListAsync();
+
+        foreach (var employee in employees)
+        {
+            var contractId = Guid.NewGuid();
+        
+            // Active full-time contract starting Jan 1, 2026
+            await db.InsertAsync(new Contract
+            {
+                Id = contractId,
+                UserId = employee.Id,
+                ValidFrom = new DateOnly(2026, 1, 1),
+                ValidTo = null
+            });
+
+            // Standard Danish full-time week (Monday-Friday, 7.4 hours/day = 37h)
+            for (int day = 1; day <= 5; day++)
+            {
+                await db.InsertAsync(new WorkSchedule
+                {
+                    Id = Guid.NewGuid(),
+                    ContractId = contractId,
+                    Weekday = day,
+                    Hours = 7.4m
+                });
+            }
+        }
+
+        await transaction.CommitAsync();
     }
 }

@@ -8,7 +8,8 @@ public interface IHolidayAccrualService
         decimal rate,
         IReadOnlyCollection<WorkSchedule> schedules,
         int activeDaysInMonth,
-        int totalDaysInMonth);
+        int totalDaysInMonth,
+        string unit = "DAYS"); // "DAYS" or "HOURS"
 
     // TODO (Step 2A.1): int CountActiveDaysInMonth(DateOnly contractStart, DateOnly? contractEnd, int year, int month)
     // Purpose: Compute how many calendar days a contract overlaps with (year, month) so CalculateMonthlyAccrualHours

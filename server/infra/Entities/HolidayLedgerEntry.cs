@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices.JavaScript;
+using LinqToDB;
 using LinqToDB.Mapping;
 
 namespace infra.Entities;
@@ -14,12 +14,12 @@ public class HolidayLedgerEntry
 {
     [PrimaryKey] 
     [Column("id")]
-    public Guid id { get; set; } = Guid.NewGuid();
+    public Guid Id { get; set; } = Guid.NewGuid();
     
     [Column("holiday_period_id"), NotNull]
     public Guid HolidayPeriodId { get; set; }
     
-    [Column("entry_type")]
+    [Column("entry_type"), NotNull]
     public HolidayLedgerEntryType EntryType { get; set; }
     
     [Column("year"), NotNull]
