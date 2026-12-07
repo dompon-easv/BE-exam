@@ -4,12 +4,8 @@ using LinqToDB.Data;
 
 namespace infra.data;
 
-public class AppDataConnection : DataConnection
+public class AppDataConnection(DataOptions<AppDataConnection> options) : DataConnection(options.Options)
 {
-    public AppDataConnection(DataOptions<AppDataConnection> options) : base(options.Options)
-    {
-    }
-
     public ITable<User> Users => this.GetTable<User>();
     public ITable<VacationAgreement> VacationAgreements => this.GetTable<VacationAgreement>();
     public ITable<VacationDetail> VacationDetails => this.GetTable<VacationDetail>();
@@ -17,7 +13,8 @@ public class AppDataConnection : DataConnection
     public ITable<Contract> Contracts => this.GetTable<Contract>();
     public ITable<WorkSchedule> WorkSchedules => this.GetTable<WorkSchedule>();
 
-    public ITable<HolidayBalance> HolidayBalances => this.GetTable<HolidayBalance>();
+    public ITable<HolidayPeriod> HolidayPeriods => this.GetTable<HolidayPeriod>();
     public ITable<HolidayRequest> HolidayRequests => this.GetTable<HolidayRequest>();
     public ITable<HolidayTransferRequest> HolidayTransferRequests => this.GetTable<HolidayTransferRequest>();
+    public ITable<HolidayLedgerEntry> HolidayLedgerEntries => this.GetTable<HolidayLedgerEntry>();
 }

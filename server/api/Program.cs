@@ -13,6 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 using NSwag;
 using NSwag.Generation.Processors.Security;
 using service.Auth;
+using service.interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -56,6 +57,9 @@ builder.Services.AddScoped<UserService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<IPresetService, PresetService>();
 builder.Services.AddScoped<IContractService, ContractService>();
+builder.Services.AddScoped<IHolidayAccrualService, HolidayAccrualService>();
+builder.Services.AddScoped<IHolidayAccrualProcessor, HolidayAccrualProcessor>();
+builder.Services.AddScoped<IHolidayBalanceService, HolidayBalanceService>();
 builder.Services.AddControllers();
 
 // Configure JSON serializer to emit string enum values instead of numbers   

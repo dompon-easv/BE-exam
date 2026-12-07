@@ -1,5 +1,7 @@
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { HolidayCard } from '../components/HolidayCard';
+import { MyApi, showApiError } from '../api/client';
 import '../css/view.css';
 
 interface HolidayPeriodDto {
@@ -8,38 +10,50 @@ interface HolidayPeriodDto {
     type: string;
     expiration: string;
     hoursAvailable: number;
-    equivalentPayout: string;
+    equivalentDays: string;
 }
 
-const HARDCODED_HOLIDAY_PERIODS: HolidayPeriodDto[] = [
-    {
-        id: 'period-1',
-        periodRange: 'September 2025 – August 2026',
-        type: 'The Holiday Act',
-        expiration: 'December 2026',
-        hoursAvailable: 20,
-        equivalentPayout: '3,000 DKK after tax',
-    },
-    {
-        id: 'period-2',
-        periodRange: 'September 2026 – August 2027',
-        type: 'The Holiday Act',
-        expiration: 'December 2027',
-        hoursAvailable: 20,
-        equivalentPayout: '3,000 DKK after tax',
-    },
-    {
-        id: 'period-3',
-        periodRange: 'January 2025 – December 2025',
-        type: 'The KT. Agreement',
-        expiration: 'May 2026 – April 2027',
-        hoursAvailable: 37,
-        equivalentPayout: '5,550 DKK after tax',
-    },
-];
+function formatMonthYear(dateStr?: string): string {
+    if (!dateStr) return '';
+    const [year, month] = dateStr.split('-').map(Number);
+    if (!year || !month) return dateStr;
+    const date = new Date(year, month - 1, 1);
+    return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function formatPeriodRange(start?: string, end?: string): string {
+    if (!start || !end) return '';
+    return `${formatMonthYear(start)} – ${formatMonthYear(end)}`;
+}
 
 export function MyVacationBank() {
     const navigate = useNavigate();
+    const [periods, setPeriods] = useState<HolidayPeriodDto[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        async function loadBalance() {
+            try {
+                setLoading(true);
+                const res = await MyApi.api.holidayGetBalance();
+                const mapped = (res.data?.periods ?? []).map((p): HolidayPeriodDto => ({
+                    id: p.periodId ?? '',
+                    periodRange: formatPeriodRange(p.earningStart, p.earningEnd),
+                    type: p.agreementTitle ?? 'Vacation Agreement',
+                    expiration: formatMonthYear(p.usageEnd),
+                    hoursAvailable: p.totalAccruedHours ?? 0,
+                    equivalentDays: '—',
+                }));
+                setPeriods(mapped);
+            } catch (err) {
+                showApiError(err, 'Failed to load your holiday balance.');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        loadBalance();
+    }, []);
 
     return (
         <div className="bank-page-wrapper">
@@ -53,14 +67,17 @@ export function MyVacationBank() {
                 </header>
 
                 <section className="bank-grid" aria-label="Holiday periods">
-                    {HARDCODED_HOLIDAY_PERIODS.map((period) => (
+                    {loading && <p>Loading your holiday balances...</p>}
+                    {!loading && periods.length === 0 && <p>No active holiday periods found.</p>}
+
+                    {periods.map((period) => (
                         <HolidayCard
                             key={period.id}
                             periodRange={period.periodRange}
                             type={period.type}
                             expiration={period.expiration}
                             hoursAvailable={period.hoursAvailable}
-                            equivalentPayout={period.equivalentPayout}
+                            equivalentDays={period.equivalentDays}
                         />
                     ))}
                 </section>
@@ -76,7 +93,6 @@ export function MyVacationBank() {
                     </button>
                 </div>
             </main>
-            
         </div>
     );
 }

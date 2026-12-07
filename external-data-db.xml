@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<data>
+  <object-set>
+    <table path="main.holiday_balances">
+      <table path="main.vacation_agreements" name="fk_holiday_balances_agreement" from="agreement_id" to="id"/>
+    </table>
+    <table path="main.holiday_requests">
+      <table path="main.holiday_balances" name="fk_holiday_requests_balance" from="balance_id" to="id"/>
+      <table path="main.users" name="fk_holiday_requests_user" from="user_id" to="id"/>
+      <table path="main.users" name="virtual_foreign_key_name" from="reviewed_by_id" to="id"/>
+    </table>
+    <table path="main.holiday_transfer_requests">
+      <table path="main.holiday_balances" name="fk_transfer_from_balance" from="from_balance_id,to_balance_id" to="id,id"/>
+      <table path="main.users" name="fk_transfer_reviewer" from="reviewed_by_id" to="id"/>
+    </table>
+    <table path="main.vacation_details">
+      <table path="main.vacation_agreements" name="fk_vacation_details_vacation_agreements" from="agreement_id" to="id"/>
+    </table>
+  </object-set>
+</data>
