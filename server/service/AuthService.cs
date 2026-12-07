@@ -36,6 +36,11 @@ public class AuthService(
 
     public Task ChangePasswordAsync(Guid userId, ChangePasswordRequestDto dto)
     {
+        // TODO (#64 Step 1 Green):
+        // 1. Make method async and load active user by userId (throw UnauthorizedAccessException if missing/inactive).
+        // 2. Verify dto.CurrentPassword via hasher.VerifyHashedPassword (throw ValidationException if wrong).
+        // 3. Validate dto.NewPassword is at least 8 chars and differs from dto.CurrentPassword (throw ValidationException).
+        // 4. Hash dto.NewPassword, update PasswordHash, and set MustChangePassword = false in db.Users.
         throw new NotImplementedException();
     }
 }

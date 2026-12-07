@@ -46,6 +46,7 @@ public class UserService(AppDataConnection db, IPasswordHasher hasher)
             PasswordHash = hashedPassword,
             Role = dto.Role,
             IsActive = true
+            // TODO (#64 Step 1 Green): Set MustChangePassword = true so newly provisioned users must change their temporary password on first login.
         };
 
         await db.InsertAsync(user);
@@ -133,6 +134,10 @@ public class UserService(AppDataConnection db, IPasswordHasher hasher)
 
     public Task ResetPasswordAsync(Guid id, ResetPasswordRequestDto dto)
     {
+        // TODO (#64 Step 1 Green):
+        // 1. Make method async and validate dto.TemporaryPassword has at least 8 characters (throw ValidationException if invalid).
+        // 2. Ensure user exists by id (throw KeyNotFoundException if missing).
+        // 3. Hash dto.TemporaryPassword, update PasswordHash, and set MustChangePassword = true in db.Users.
         throw new NotImplementedException();
     }
     

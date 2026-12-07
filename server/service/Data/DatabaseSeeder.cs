@@ -9,6 +9,7 @@ namespace service.Data;
 
 public static class DatabaseSeeder
 {
+    // TODO (#64 Step 2): Add IHostEnvironment env and IConfiguration configuration parameters and forward them to SeedUsersAsync.
     public static async Task SeedAsync(AppDataConnection db, IPasswordHasher hasher)
         //we use a task to avoid bottlenecks while populating the database
 
@@ -37,6 +38,10 @@ public static class DatabaseSeeder
         //all baseline users commit together or roll back on failure   
         await using var transaction = await db.BeginTransactionAsync();
 
+        // TODO (#64 Step 2): Accept IHostEnvironment + IConfiguration, and branch on IsDevelopment() / IsEnvironment("IntegrationTests"):
+        // - Dev/IntegrationTests: seed the 4 demo accounts with "Test1234" and MustChangePassword = false.
+        // - Production: require configuration["Seed:SystemOwnerPassword"] (throw InvalidOperationException if missing/whitespace),
+        //   seed only SystemOwner with MustChangePassword = true, and skip demo accounts.
         // Compute Argon2id hash with a fresh cryptographically random salt  
         string defaultPasswordHash = hasher.HashAndSaltPassword("Test1234");
 
