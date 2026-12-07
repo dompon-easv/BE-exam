@@ -115,6 +115,7 @@ using (var scope = app.Services.CreateScope())
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
         //db.CreateTable<User>(tableOptions: TableOptions.CreateIfNotExists);
         //I've moved this line to the seeder
+        // TODO (#64 Step 2): Pass app.Environment and app.Configuration to DatabaseSeeder.SeedAsync for environment-gated seed passwords.
         await DatabaseSeeder.SeedAsync(db, hasher);
 }
 

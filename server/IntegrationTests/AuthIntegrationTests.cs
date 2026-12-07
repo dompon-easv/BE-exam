@@ -367,7 +367,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
             new ResetPasswordRequestDto("ResetTemp1"));
         Assert.Equal(HttpStatusCode.NotFound, missingRes.StatusCode);
     }
-    
-    
+
+    // TODO (#64 Step 2 Red -> Green): Add integration test verifying Production requires Seed:SystemOwnerPassword and skips seeding demo "Test1234" users.
    
 }
