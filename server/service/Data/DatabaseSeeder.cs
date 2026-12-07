@@ -69,7 +69,8 @@ public static class DatabaseSeeder
                 LastName = "Jensen",
                 Email = "anna.jensen@businessesbjerg.dk",                                                                                                          
                 PasswordHash = defaultPasswordHash,                                                                                                                 
-                Role = Role.Employee                                                                                                                                
+                Role = Role.Employee,  
+                IsActive = true
             });                                                                                                                                                     
                                                                                                                                                                     
             await db.InsertAsync(new User                                                                                                                           
@@ -79,7 +80,8 @@ public static class DatabaseSeeder
                 LastName = "Hansen",
                 Email = "mikkel.hansen@businessesbjerg.dk",                                                                                                        
                 PasswordHash = defaultPasswordHash,                                                                                                                 
-                Role = Role.Employee                                                                                                                                
+                Role = Role.Employee,
+                IsActive = true
             });                                                                                                                                                     
                                                                                                                                                                     
             await transaction.CommitAsync();                                                                                                                        

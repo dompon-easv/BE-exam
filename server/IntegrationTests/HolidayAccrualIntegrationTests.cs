@@ -110,7 +110,8 @@ public class HolidayAccrualIntegrationTests(CustomWebApplicationFactory factory)
             LastName = "Employee",
             Email = $"accrual.test.{Guid.NewGuid():N}@businessesbjerg.dk",
             PasswordHash = "hashed",
-            Role = Role.Employee
+            Role = Role.Employee, 
+            IsActive = true
         };
         await db.InsertAsync(user);
         return user;
@@ -143,4 +144,76 @@ public class HolidayAccrualIntegrationTests(CustomWebApplicationFactory factory)
             });
         }
     }
+    
+    [Fact]
+public async Task AccrueMonth_BothAgreementsOffered_AccruesBothStatutoryAndKlEntries()
+{
+    using var scope = factory.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();
+    var processor = scope.ServiceProvider.GetRequiredService<IHolidayAccrualProcessor>();
+
+    // Full-time employee (37h/week, 7.4h/day)
+    var user = await CreateTestEmployeeAsync(db);
+    await CreateContractWithSchedulesAsync(db, user.Id, new DateOnly(2026, 1, 1), null, dailyHours: 7.4m);
+
+    // Act
+    await processor.AccrueMonthForAllActiveUsersAsync(2026, 9);
+
+    // Assert: User should have entries for both Holiday Act (15.39h) and KL Agreement (3.08h)
+    var entries = await (
+        from l in db.GetTable<HolidayLedgerEntry>()
+        join p in db.GetTable<HolidayPeriod>() on l.HolidayPeriodId equals p.Id
+        where p.UserId == user.Id && l.Year == 2026 && l.Month == 9
+        select l
+    ).ToListAsync();
+
+    Assert.Equal(2, entries.Count);
+    Assert.Contains(entries, e => e.Hours == 15.39m);
+    Assert.Contains(entries, e => e.Hours == 3.08m);
+}
+
+[Fact]
+public async Task AccrueMonth_InactiveEmployeeOrFutureContract_DoesNotAccrue()
+{
+    using var scope = factory.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();
+    var processor = scope.ServiceProvider.GetRequiredService<IHolidayAccrualProcessor>();
+
+    var inactiveUser = new User
+    {
+        Id = Guid.NewGuid(),
+        FirstName = "Inactive",
+        LastName = "Employee",
+        Email = $"inactive.{Guid.NewGuid():N}@businessesbjerg.dk",
+        PasswordHash = "hashed",
+        Role = Role.Employee,
+        IsActive = false
+    };
+    await db.InsertAsync(inactiveUser);
+    await CreateContractWithSchedulesAsync(db, inactiveUser.Id, new DateOnly(2026, 1, 1), null, dailyHours: 7.4m);
+
+    var futureUser = await CreateTestEmployeeAsync(db);
+    await CreateContractWithSchedulesAsync(db, futureUser.Id, new DateOnly(2026, 12, 31), null, dailyHours: 7.4m);
+
+    // Act: Accrue for September 2026
+    await processor.AccrueMonthForAllActiveUsersAsync(2026, 9);
+
+    // Assert: Neither user should have received any ledger entries
+    var inactiveEntries = await (
+        from l in db.GetTable<HolidayLedgerEntry>()
+        join p in db.GetTable<HolidayPeriod>() on l.HolidayPeriodId equals p.Id
+        where p.UserId == inactiveUser.Id
+        select l
+    ).CountAsync();
+
+    var futureEntries = await (
+        from l in db.GetTable<HolidayLedgerEntry>()
+        join p in db.GetTable<HolidayPeriod>() on l.HolidayPeriodId equals p.Id
+        where p.UserId == futureUser.Id
+        select l
+    ).CountAsync();
+
+    Assert.Equal(0, inactiveEntries);
+    Assert.Equal(0, futureEntries);
+}
 }
