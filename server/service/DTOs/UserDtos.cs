@@ -20,3 +20,5 @@ namespace service.DTOs;
         string LastName,
         string Email,
         Role Role);
+        
+        public record ResetPasswordRequestDto(string TemporaryPassword);
