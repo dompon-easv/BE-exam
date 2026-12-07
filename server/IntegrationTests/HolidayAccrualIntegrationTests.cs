@@ -28,7 +28,7 @@ public class HolidayAccrualIntegrationTests(CustomWebApplicationFactory factory)
         Assert.True(entriesCreated >= 1);
 
         var holidayAct = await db.GetTable<VacationAgreement>()
-            .FirstAsync(a => a.Title == "The holiday Act");
+            .FirstAsync(a => a.Title == "The Holiday Act");
 
         var period = await db.GetTable<HolidayPeriod>()
             .FirstOrDefaultAsync(p => p.UserId == user.Id && p.AgreementId == holidayAct.Id);
@@ -90,7 +90,7 @@ public class HolidayAccrualIntegrationTests(CustomWebApplicationFactory factory)
 
         // Assert
         var holidayAct = await db.GetTable<VacationAgreement>()
-            .FirstAsync(a => a.Title == "The holiday Act");
+            .FirstAsync(a => a.Title == "The Holiday Act");
 
         var period = await db.GetTable<HolidayPeriod>()
             .FirstAsync(p => p.UserId == user.Id && p.AgreementId == holidayAct.Id);
@@ -267,7 +267,7 @@ public async Task AccrueMonth_InactiveEmployeeOrFutureContract_DoesNotAccrue()
         await processor.AccrueToDateAsync(user.Id, new DateOnly(2026, 9, 30));
 
         var holidayAct = await db.GetTable<VacationAgreement>()
-            .FirstAsync(a => a.Title == "The holiday Act");
+            .FirstAsync(a => a.Title == "The Holiday Act");
         var period = await db.GetTable<HolidayPeriod>()
             .FirstAsync(p => p.UserId == user.Id && p.AgreementId == holidayAct.Id);
         var entry = await db.GetTable<HolidayLedgerEntry>()

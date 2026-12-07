@@ -102,7 +102,7 @@ public static class DatabaseSeeder
         await db.InsertAsync(new VacationAgreement
         {
             Id = holidayActId,
-            Title = "The holiday Act",
+            Title = "The Holiday Act",
             IsMandatory = true,
             IsOffered = true
         });
