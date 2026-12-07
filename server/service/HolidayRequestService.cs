@@ -1,11 +1,139 @@
+using infra.data;
+using infra.Entities;
+using LinqToDB;
+using LinqToDB.Async;
 using service.DTOs;
+using service.interfaces;
 
 namespace service;
 
-public class HolidayRequestService : IHolidayRequestService
+public class HolidayRequestService(
+    AppDataConnection db,
+    IHolidayAccrualProcessor processor,
+    IHolidayCalculator calculator) : IHolidayRequestService
 {
-    public Task<HolidayRequestResponseDto> CreateRequestAsync(Guid userId, CreateHolidayRequestDto dto, CancellationToken ct = default)
+    public async Task<HolidayRequestResponseDto> CreateRequestAsync(Guid userId,
+        CreateHolidayRequestDto dto,
+        CancellationToken ct = default)
     {
-        throw new NotImplementedException();
+        if (dto.EndDate < dto.StartDate)
+            throw new InvalidOperationException("End date cannot be earlier than start date");
+        
+        //catch up accrued hours to today before checking available balance
+        await processor.AccrueToDateAsync(userId, ct: ct);
+        
+        // verify the selected HolidayPeriod (Week 1–5 vs Week 6) exists and belongs to the caller                                                                           
+        var period = await db.GetTable<HolidayPeriod>()                                                                                                                       
+                         .FirstOrDefaultAsync(p => p.Id == dto.BalanceId && p.UserId == userId, ct)                                                                                        
+                     ?? throw new KeyNotFoundException("Selected holiday balance period was not found."); 
+        
+        // ensure requested dates fall inside the agreement's 16-month/12-month spending window.                                                                              
+        if (dto.StartDate < period.UsageStart || dto.EndDate > period.UsageEnd)                                                                                               
+            throw new InvalidOperationException(                                                                                                                              
+                $"Requested dates must fall within spending period {period.UsageStart:yyyy-MM-dd} to {period.UsageEnd:yyyy-MM-dd}.");  
+        
+        // block overlapping active requests (Pending, Approved, or awaiting cancellation)                                                                                   
+        bool hasOverlap = await db.GetTable<HolidayRequest>()                                                                                                                 
+            .AnyAsync(r => r.UserId == userId                                                                                                                                 
+                           && (r.Status == HolidayRequestStatus.Pending                                                                                                       
+                               || r.Status == HolidayRequestStatus.Approved                                                                                                   
+                               || r.Status == HolidayRequestStatus.CancellationRequested)                                                                                     
+                           && r.StartDate <= dto.EndDate                                                                                                                      
+                           && r.EndDate >= dto.StartDate, ct);                                                                                                                
+                                                                                                                                                                                  
+        if (hasOverlap)                                                                                                                                                       
+            throw new InvalidOperationException("Requested dates overlap with an existing holiday request."); 
+        
+        // load employee contracts overlapping the requested window along with their Mon–Fri schedules                                                                       
+        var contracts = await db.GetTable<Contract>()                                                                                                                         
+            .Where(c => c.UserId == userId                                                                                                                                    
+                        && c.ValidFrom <= dto.EndDate                                                                                                                         
+                        && (c.ValidTo == null || c.ValidTo >= dto.StartDate))                                                                                                 
+            .ToListAsync(ct);
+
+        var contractIds = contracts.Select(c => c.Id).ToList();
+        var schedules = contractIds.Count == 0
+            ? []
+            : await db.GetTable<WorkSchedule>().Where(ws => contractIds.Contains(ws.ContractId)).ToListAsync();
+        
+        //attach schedules onto each contract so HolidayCalculator evaluates active weekday hours per day
+        var schedulesByContract = schedules.GroupBy(ws => ws.ContractId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        foreach (var contract in contracts)
+        {
+            contract.WorkSchedules = schedulesByContract.TryGetValue(contract.Id, out var list) ? list : [];
+        }
+        
+        //load company closed days within StartDate ..EndDate so not to let public holidays deduct anything
+        var closedDayList = await db.GetTable<ClosedDay>()
+            .Where(cd => cd.Date >= dto.StartDate && cd.Date <= dto.EndDate)
+            .Select(cd => cd.Date)
+            .ToListAsync(ct);
+        
+        var deduction = calculator.CalculateDeduction(
+            dto.StartDate,
+            dto.EndDate,
+            contracts, 
+            closedDayList.ToHashSet());
+
+        if (deduction.HoursDeducted <= 0m)
+            throw new InvalidOperationException("Requested range contains no scheduled working hours");
+        
+        //compute remaining available hours for this specific period
+        //accrued + incoming transfers - outgoing transfer - active/approved requests
+        decimal accruedHours = await db.GetTable<HolidayLedgerEntry>()
+            .Where(l => l.HolidayPeriodId == period.Id)
+            .SumAsync(l => (decimal?)l.Hours, ct) ?? 0m;
+
+        decimal transferredIn = await db.GetTable<HolidayTransferRequest>()
+            .Where(t => t.ToBalanceId == period.Id && t.Status == TransferRequestStatus.Approved)
+            .SumAsync(t => (decimal?)t.Hours, ct) ?? 0m;
+
+        decimal transferredOut = await db.GetTable<HolidayTransferRequest>()
+            .Where(t => t.FromBalanceId == period.Id &&
+                        (t.Status == TransferRequestStatus.Approved || t.Status == TransferRequestStatus.Pending))
+            .SumAsync(t => (decimal?)t.Hours, ct) ?? 0m;
+        
+        //include Pending and CancellationRequested requestes to prevent double-booking the same hours 
+        decimal usedOrReserved = await db.GetTable<HolidayRequest>()
+            .Where(r => r.BalanceId == period.Id
+                        && (r.Status == HolidayRequestStatus.Approved
+                            || r.Status == HolidayRequestStatus.Pending
+                            || r.Status == HolidayRequestStatus.CancellationRequested))
+            .SumAsync(r => (decimal?)r.HoursDeducted, ct) ?? 0m;
+
+        decimal availableHours = accruedHours + transferredIn - transferredOut - usedOrReserved;
+
+        if (deduction.HoursDeducted > availableHours)
+            throw new InvalidOperationException(
+                $"Insufficient holiday balance. Available: {availableHours:0.00}h, required: {deduction.HoursDeducted:0.00}h");
+
+        var request = new HolidayRequest
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            BalanceId = period.Id,
+            StartDate = dto.StartDate,
+            EndDate = dto.EndDate,
+            HoursDeducted = deduction.HoursDeducted,
+            IsMainHoliday = false,
+            Status = HolidayRequestStatus.Pending,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        await db.InsertAsync(request, token: ct);
+
+        return new HolidayRequestResponseDto(
+            request.Id,
+            request.UserId,
+            request.BalanceId,
+            request.StartDate,
+            request.EndDate,
+            request.HoursDeducted,
+            request.IsMainHoliday,
+            request.Status,
+            request.CreatedAt);
+
     }
+    
 }
