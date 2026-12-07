@@ -17,33 +17,6 @@ interface PeriodState extends VacationPeriodOption {
     equivalentPayout: string;
 }
 
-const INITIAL_PERIODS: PeriodState[] = [
-    {
-        id: 'period-1',
-        periodRange: 'September 2025 – August 2026',
-        type: 'The Holiday Act',
-        expiration: 'December 2026',
-        hoursAvailable: 20,
-        equivalentPayout: '3,000 DKK after tax',
-    },
-    {
-        id: 'period-2',
-        periodRange: 'September 2026 – August 2027',
-        type: 'The Holiday Act',
-        expiration: 'December 2027',
-        hoursAvailable: 20,
-        equivalentPayout: '3,000 DKK after tax',
-    },
-    {
-        id: 'period-3',
-        periodRange: 'January 2025 – December 2025',
-        type: 'The KL Agreement',
-        expiration: 'May 2026 – April 2027',
-        hoursAvailable: 37,
-        equivalentPayout: '5,550 DKK after tax',
-    },
-];
-
 const INITIAL_REQUESTS: PendingRequestDto[] = [
     {
         id: 'req-1',
@@ -56,6 +29,18 @@ const INITIAL_REQUESTS: PendingRequestDto[] = [
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+function formatMonthYear(dateStr?: string): string {
+    if (!dateStr) return '';
+    const [year, month] = dateStr.split('-').map(Number);
+    if (!year || !month) return dateStr;
+    const date = new Date(year, month - 1, 1);
+    return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function formatPeriodRange(start?: string, end?: string): string {
+    if (!start || !end) return '';
+    return `${formatMonthYear(start)} – ${formatMonthYear(end)}`;
+}
 function mapToCardDto(c: ContractResponseDto): ContractDto {
     const today = new Date().toISOString().slice(0, 10);
 
@@ -100,7 +85,6 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
         status: 'on-track',
     });
 
-    const [periods, setPeriods] = useState<PeriodState[]>(INITIAL_PERIODS);
     const [requests, setRequests] = useState<PendingRequestDto[]>(INITIAL_REQUESTS);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [userToEdit, setUserToEdit] = useState<UserDto | null>(null);
@@ -111,6 +95,9 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
     const [loadingContracts, setLoadingContracts] = useState(true);
     const [isContractModalOpen, setIsContractModalOpen] = useState(false);
     const [contractToEdit, setContractToEdit] = useState<ContractDto | null>(null);
+    
+    const [periods, setPeriods] = useState<PeriodState[]>([]);
+    const [loadingPeriods, setLoadingPeriods] = useState(true);
 
     const loadContracts = useCallback(async () => {
         if (!id) {
@@ -152,10 +139,35 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
         }
     }, [id]);
 
+    const loadHolidayPeriods = useCallback(async () => {
+        if (!id) {
+            setLoadingPeriods(false);
+            return;
+        }
+        try {
+            setLoadingPeriods(true);
+            const res = await MyApi.api.holidayGetBalance({ userId: id });
+            const fetched = (res.data?.periods ?? []).map((p): PeriodState => ({
+                id: p.periodId ?? '',
+                periodRange: formatPeriodRange(p.earningStart, p.earningEnd),
+                type: p.agreementTitle ?? 'Vacation Agreement',
+                expiration: formatMonthYear(p.usageEnd),
+                hoursAvailable: p.totalAccruedHours ?? 0,
+                equivalentPayout: '—',
+            }));
+            setPeriods(fetched);
+        } catch (err) {
+            showApiError(err, 'Failed to load holiday balances.');
+        } finally {
+            setLoadingPeriods(false);
+        }
+    }, [id]);
+    
     useEffect(() => {
         loadUser();
         loadContracts();
-    }, [loadUser,loadContracts]);
+        loadHolidayPeriods();
+    }, [loadUser,loadContracts, loadHolidayPeriods]);
 
     const handleApprove = (reqId: string) => {
         alert(`Approved request ${reqId}`);
@@ -348,6 +360,9 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
                             )}
                         </div>
                     </div>
+
+                    {loadingPeriods && <p>Loading Holiday Periods...</p>}
+                    {!loadingPeriods && periods.length === 0 && <p>No holiday periods found.</p>}
 
                     <div className="cards-three-grid">
                         {periods.map((period) => (

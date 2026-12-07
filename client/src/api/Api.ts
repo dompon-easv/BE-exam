@@ -70,6 +70,28 @@ export interface UpdateContractDto {
   workSchedules?: UpsertWorkScheduleDto[];
 }
 
+export interface HolidayBalanceResponseDto {
+  /** @format guid */
+  userId?: string;
+  periods?: HolidayPeriodBalanceDto[];
+}
+
+export interface HolidayPeriodBalanceDto {
+  /** @format guid */
+  periodId?: string;
+  agreementTitle?: string;
+  /** @format date */
+  earningStart?: string;
+  /** @format date */
+  earningEnd?: string;
+  /** @format date */
+  usageStart?: string;
+  /** @format date */
+  usageEnd?: string;
+  /** @format decimal */
+  totalAccruedHours?: number;
+}
+
 export interface VacationAgreementResponseDto {
   /** @format guid */
   id?: string;
@@ -590,6 +612,30 @@ export class Api<
       this.request<boolean, any>({
         path: `/api/Contracts/DeleteContract`,
         method: "DELETE",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Holiday
+     * @name HolidayGetBalance
+     * @request GET:/api/Holiday/balance
+     * @secure
+     */
+    holidayGetBalance: (
+      query?: {
+        /** @format guid */
+        userId?: string | null;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<HolidayBalanceResponseDto, any>({
+        path: `/api/Holiday/balance`,
+        method: "GET",
         query: query,
         secure: true,
         format: "json",
