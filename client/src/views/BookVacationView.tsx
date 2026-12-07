@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CalendarMonth } from '../components/CalendarMonth';
+import { MyApi, showApiError } from '../api/client';
 import '../css/bookVacationView.css';
 
 interface AllocationPeriod {
@@ -12,39 +13,76 @@ interface AllocationPeriod {
     isSelected: boolean;
 }
 
-const INITIAL_ALLOCATION_PERIODS: AllocationPeriod[] = [
-    {
-        id: 'per-1',
-        name: 'September 2025 – August 2026',
-        type: 'The Holiday Act',
-        availableHours: 20,
-        selectedHours: 20,
-        isSelected: true,
-    },
-    {
-        id: 'per-2',
-        name: 'September 2026 – August 2027',
-        type: 'The Holiday Act',
-        availableHours: 20,
-        selectedHours: 17,
-        isSelected: true,
-    },
-    {
-        id: 'per-3',
-        name: 'January 2025 – December 2025',
-        type: 'The KT. Agreement',
-        availableHours: 37,
-        selectedHours: 0,
-        isSelected: false,
-    },
-];
+function formatMonthYear(dateStr?: string): string {
+    if (!dateStr) return '';
+    const [year, month] = dateStr.split('-').map(Number);
+    if (!year || !month) return dateStr;
+    const date = new Date(year, month - 1, 1);
+    return date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function formatPeriodRange(start?: string, end?: string): string {
+    if (!start || !end) return '';
+    return `${formatMonthYear(start)} – ${formatMonthYear(end)}`;
+}
 
 export function BookVacationView() {
     const navigate = useNavigate();
 
-    const [startDate, setStartDate] = useState<Date | null>(new Date(2026, 4, 11)); // May 11, 2026
-    const [endDate, setEndDate] = useState<Date | null>(new Date(2026, 4, 15));   // May 15, 2026
-    const [periods, setPeriods] = useState<AllocationPeriod[]>(INITIAL_ALLOCATION_PERIODS);
+    // Clear initial selection so user starts fresh (or set to new Date())
+    const [startDate, setStartDate] = useState<Date | null>(null);
+    const [endDate, setEndDate] = useState<Date | null>(null);
+    const [periods, setPeriods] = useState<AllocationPeriod[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    const [startViewDate, setStartViewDate] = useState<Date>(() => {
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), 1);
+    });
+
+    const [endViewDate, setEndViewDate] = useState<Date>(() => {
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), 1);
+    });
+
+    // Independent navigation handlers
+    const handleStartPrev = () => {
+        setStartViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+    };
+    const handleStartNext = () => {
+        setStartViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+    };
+
+    const handleEndPrev = () => {
+        setEndViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+    };
+    const handleEndNext = () => {
+        setEndViewDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+    };
+
+    useEffect(() => {
+        async function loadPeriods() {
+            try {
+                setLoading(true);
+                const res = await MyApi.api.holidayGetBalance();
+                const fetched = (res.data?.periods ?? []).map((p): AllocationPeriod => ({
+                    id: p.periodId ?? '',
+                    name: formatPeriodRange(p.earningStart, p.earningEnd),
+                    type: p.agreementTitle ?? 'Vacation Agreement',
+                    availableHours: p.totalAccruedHours ?? 0,
+                    selectedHours: 0,
+                    isSelected: false,
+                }));
+                setPeriods(fetched);
+            } catch (err) {
+                showApiError(err, 'Failed to load holiday periods.');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        loadPeriods();
+    }, []);
 
     const handleDateSelect = (date: Date) => {
         if (!startDate || (startDate && endDate)) {
@@ -105,23 +143,27 @@ export function BookVacationView() {
 
                 {/* Section 1: Calendar View */}
                 <section className="booking-section" aria-label="Vacation date selector">
-                    <h2 className="section-number-title">1. Select Vacation Dates</h2>
+
                     <div className="calendars-row">
                         <CalendarMonth
                             cardTitle="Start Date"
-                            year={2026}
-                            monthIndex={4} // May 2026
+                            year={startViewDate.getFullYear()}
+                            monthIndex={startViewDate.getMonth()}
                             startDate={startDate}
                             endDate={endDate}
                             onSelectDate={handleDateSelect}
+                            onPrevMonth={handleStartPrev}
+                            onNextMonth={handleStartNext}
                         />
                         <CalendarMonth
                             cardTitle="End Date"
-                            year={2026}
-                            monthIndex={5} // June 2026
+                            year={endViewDate.getFullYear()}
+                            monthIndex={endViewDate.getMonth()}
                             startDate={startDate}
                             endDate={endDate}
                             onSelectDate={handleDateSelect}
+                            onPrevMonth={handleEndPrev}
+                            onNextMonth={handleEndNext}
                         />
                     </div>
                 </section>
@@ -132,6 +174,9 @@ export function BookVacationView() {
                         <h2 className="section-number-title">2. Allocate Holiday Hours</h2>
                         <span className="balance-helper-text">Select one or more periods to cover your requested days.</span>
                     </div>
+
+                    {loading && <p>Loading your available periods...</p>}
+                    {!loading && periods.length === 0 && <p>No active holiday periods found to allocate.</p>}
 
                     <div className="balance-rows-list">
                         {periods.map((period) => (

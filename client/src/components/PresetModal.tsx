@@ -4,6 +4,10 @@ import type { VacationAgreementResponseDto } from '../api/Api';
 import '../css/view.css';
 
 
+function getTodayIso(): string {
+    return new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
+}
+
 interface PresetModalProps {
     isOpen: boolean;
     agreement: VacationAgreementResponseDto | null;
@@ -13,11 +17,13 @@ interface PresetModalProps {
 
 export function PresetModal({ isOpen, agreement, onClose, onSuccess }: PresetModalProps) {
     const isEditing = Boolean(agreement?.id);
+    const today = getTodayIso();
 
     const [title, setTitle] = useState('');
     const [isMandatory, setIsMandatory] = useState(false);
     const [isOffered, setIsOffered] = useState(true);
-    const [unit, setUnit] = useState('');
+    const [validFrom, setValidFrom] = useState(today);
+    const [unit, setUnit] = useState('Hours');
     const [rate, setRate] = useState('');
 
     const [earningStartDay, setEarningStartDay] = useState('');
@@ -36,30 +42,49 @@ export function PresetModal({ isOpen, agreement, onClose, onSuccess }: PresetMod
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
-        if (agreement && agreement.details) {
-            const d = agreement.details;
+        const currentToday = getTodayIso();
+
+        if (agreement) {
+            const detailsList = agreement.details ?? [];
+            const futureDetail = detailsList.find(
+                (item) => item.validFrom && item.validFrom > currentToday
+            );
+            const activeDetail = detailsList.find(
+                (item) =>
+                    item.validFrom &&
+                    item.validFrom <= currentToday &&
+                    (!item.validTo || item.validTo >= currentToday)
+            );
+            const d = futureDetail ?? activeDetail ?? detailsList[detailsList.length - 1];
+
             setTitle(agreement.title ?? '');
             setIsMandatory(agreement.isMandatory ?? false);
             setIsOffered(agreement.isOffered ?? true);
-            setUnit(d.unit ?? '');
-            setRate(d.rate !== null && d.rate !== undefined ? String(d.rate) : '');
+            setValidFrom(futureDetail?.validFrom ?? currentToday);
 
-            setEarningStartDay(d.earningStartDay !== null && d.earningStartDay !== undefined ? String(d.earningStartDay) : '');
-            setEarningStartMonth(d.earningStartMonth !== null && d.earningStartMonth !== undefined ? String(d.earningStartMonth) : '');
-            setEarningEndDay(d.earningEndDay !== null && d.earningEndDay !== undefined ? String(d.earningEndDay) : '');
-            setEarningEndMonth(d.earningEndMonth !== null && d.earningEndMonth !== undefined ? String(d.earningEndMonth) : '');
-            setEarningEndOffset(d.earningEndOffset !== null && d.earningEndOffset !== undefined ? String(d.earningEndOffset) : '');
+            // Normalize unit to match <select> options ("Hours" | "Days")
+            const normalizedUnit =
+                d?.unit?.toLowerCase() === 'days' ? 'Days' : 'Hours';
+            setUnit(normalizedUnit);
+            setRate(d?.rate !== null && d?.rate !== undefined ? String(d.rate) : '');
 
-            setUsageStartDay(d.usageStartDay !== null && d.usageStartDay !== undefined ? String(d.usageStartDay) : '');
-            setUsageStartMonth(d.usageStartMonth !== null && d.usageStartMonth !== undefined ? String(d.usageStartMonth) : '');
-            setUsageEndDay(d.usageEndDay !== null && d.usageEndDay !== undefined ? String(d.usageEndDay) : '');
-            setUsageEndMonth(d.usageEndMonth !== null && d.usageEndMonth !== undefined ? String(d.usageEndMonth) : '');
-            setUsageEndOffset(d.usageEndOffset !== null && d.usageEndOffset !== undefined ? String(d.usageEndOffset) : '');
+            setEarningStartDay(d?.earningStartDay != null ? String(d.earningStartDay) : '');
+            setEarningStartMonth(d?.earningStartMonth != null ? String(d.earningStartMonth) : '');
+            setEarningEndDay(d?.earningEndDay != null ? String(d.earningEndDay) : '');
+            setEarningEndMonth(d?.earningEndMonth != null ? String(d.earningEndMonth) : '');
+            setEarningEndOffset(d?.earningEndOffset != null ? String(d.earningEndOffset) : '');
+
+            setUsageStartDay(d?.usageStartDay != null ? String(d.usageStartDay) : '');
+            setUsageStartMonth(d?.usageStartMonth != null ? String(d.usageStartMonth) : '');
+            setUsageEndDay(d?.usageEndDay != null ? String(d.usageEndDay) : '');
+            setUsageEndMonth(d?.usageEndMonth != null ? String(d.usageEndMonth) : '');
+            setUsageEndOffset(d?.usageEndOffset != null ? String(d.usageEndOffset) : '');
         } else {
             setTitle('');
             setIsMandatory(false);
             setIsOffered(true);
-            setUnit('');
+            setValidFrom(currentToday);
+            setUnit('Hours');
             setRate('');
             setEarningStartDay('');
             setEarningStartMonth('');
@@ -85,6 +110,7 @@ export function PresetModal({ isOpen, agreement, onClose, onSuccess }: PresetMod
         const payload = {
             title,
             isMandatory,
+            validFrom,
             unit,
             rate: rate ? parseFloat(rate) : null,
             earningStartDay: earningStartDay ? parseInt(earningStartDay, 10) : null,
@@ -112,7 +138,7 @@ export function PresetModal({ isOpen, agreement, onClose, onSuccess }: PresetMod
             onSuccess();
             onClose();
         } catch (err: any) {
-            setError(err?.detail || err?.title || 'Failed to save agreement.');
+            setError(err?.error?.detail || err?.detail || err?.title || 'Failed to save agreement.');
         } finally {
             setSubmitting(false);
         }
@@ -138,9 +164,9 @@ export function PresetModal({ isOpen, agreement, onClose, onSuccess }: PresetMod
                 </div>
 
                 <header className="contract-modal-header">
-          <span className="contract-modal-eyebrow">
-            {isEditing ? 'EDIT POLICY' : 'NEW SCHEME'}
-          </span>
+                    <span className="contract-modal-eyebrow">
+                        {isEditing ? 'EDIT POLICY' : 'NEW SCHEME'}
+                    </span>
                     <h2 className="contract-modal-title">
                         {isEditing ? 'Configure Agreement' : 'Add Vacation Agreement'}
                     </h2>
@@ -189,6 +215,18 @@ export function PresetModal({ isOpen, agreement, onClose, onSuccess }: PresetMod
                     </div>
 
                     <div className="form-row">
+                        <div className="form-field">
+                            <label className="field-label">Valid From</label>
+                            <input
+                                type="date"
+                                className="field-input"
+                                required
+                                min={today}
+                                value={validFrom}
+                                onChange={(e) => setValidFrom(e.target.value)}
+                            />
+                        </div>
+
                         <div className="form-field">
                             <label className="field-label">Mandatory (Statutory)</label>
                             <select

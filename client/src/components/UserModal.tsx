@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import {useState, useEffect, use} from 'react';
 import type { UserDto } from './UserCard';
 import '../css/modal.css';
 
@@ -7,9 +7,10 @@ interface UserModalProps {
     userToEdit?: UserDto | null;
     onClose: () => void;
     onSave: (userData: { firstName: string; lastName: string; email: string }) => void;
+    onDeactivate?: (id: string) => void;
 }
 
-export function UserModal({ isOpen, userToEdit, onClose, onSave }: UserModalProps) {
+export function UserModal({ isOpen, userToEdit, onClose, onSave, onDeactivate }: UserModalProps) {
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
     const [email, setEmail] = useState('');
@@ -19,9 +20,9 @@ export function UserModal({ isOpen, userToEdit, onClose, onSave }: UserModalProp
     useEffect(() => {
         if (userToEdit) {
             const parts = userToEdit.fullName.split(' ');
-            setFirstName(parts[0] || '');
-            setLastName(parts.slice(1).join(' ') || '');
-            setEmail(userToEdit.fullName.toLowerCase().replace(/\s+/g, '.') + '@company.dk');
+            setFirstName(userToEdit.firstName || '');
+            setLastName(userToEdit.lastName || '');
+            setEmail(userToEdit.email || '');
         } else {
             setFirstName('');
             setLastName('');
@@ -35,7 +36,6 @@ export function UserModal({ isOpen, userToEdit, onClose, onSave }: UserModalProp
         e.preventDefault();
         if (!firstName.trim() || !lastName.trim()) return;
         onSave({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() });
-        onClose();
     };
 
     return (
@@ -128,6 +128,15 @@ export function UserModal({ isOpen, userToEdit, onClose, onSave }: UserModalProp
                     </div>
 
                     <div className="modal-actions">
+                        {isEditing && userToEdit && onDeactivate && userToEdit.role !== 'SystemOwner' && (
+                            <button
+                                type="button"
+                                className="btn-modal-cancel"
+                                onClick={() => onDeactivate(userToEdit.id)}
+                            >
+                                DEACTIVATE
+                            </button>
+                        )}
                         <button type="button" className="btn-modal-cancel" onClick={onClose}>
                             CANCEL
                         </button>

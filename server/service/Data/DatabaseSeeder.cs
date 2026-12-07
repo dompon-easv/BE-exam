@@ -3,6 +3,7 @@ using infra.Entities;
 using LinqToDB;
 using LinqToDB.Async;
 using service.Security;
+using LinqToDB.Data;
 
 namespace service.Data;
 
@@ -18,10 +19,14 @@ public static class DatabaseSeeder
         await db.CreateTableAsync<ClosedDay>(tableOptions: TableOptions.CreateIfNotExists);
         await db.CreateTableAsync<Contract>(tableOptions: TableOptions.CreateIfNotExists);
         await db.CreateTableAsync<WorkSchedule>(tableOptions: TableOptions.CreateIfNotExists);
-
+        await db.CreateTableAsync<HolidayPeriod>(tableOptions: TableOptions.CreateIfNotExists);
+        await db.CreateTableAsync<HolidayRequest>(tableOptions: TableOptions.CreateIfNotExists);
+        await db.CreateTableAsync<HolidayTransferRequest>(tableOptions: TableOptions.CreateIfNotExists);
+        await db.CreateTableAsync<HolidayLedgerEntry>(tableOptions: TableOptions.CreateIfNotExists);
         await SeedUsersAsync(db, hasher);
         await SeedAgreementsAsync(db);
         await SeedClosedDaysAsync(db);
+        await SeedAgreementsAsync(db);
     }
 
     private static async Task SeedUsersAsync(AppDataConnection db, IPasswordHasher hasher)
@@ -39,8 +44,9 @@ public static class DatabaseSeeder
         await db.InsertAsync(new User
         {
             Id = Guid.NewGuid(),
-            Name = "Michael Brown",
-            Email = "system_owner@businessesbjerg.com",
+            FirstName = "Michael",
+            LastName = "Brown",
+            Email = "system_owner@businessesbjerg.dk",
             PasswordHash = defaultPasswordHash,
             Role = Role.SystemOwner
         });
@@ -48,8 +54,9 @@ public static class DatabaseSeeder
         await db.InsertAsync(new User
         {
             Id = Guid.NewGuid(),
-            Name = "Sarah Black",
-            Email = "accountant@businessesbjerg.com",
+            FirstName = "Sarah",
+            LastName = "Black",
+            Email = "accountant@businessesbjerg.dk",
             PasswordHash = defaultPasswordHash,
             Role = Role.Accountant
         });
@@ -58,19 +65,23 @@ public static class DatabaseSeeder
             await db.InsertAsync(new User                                                                                                                           
             {                                                                                                                                                       
                 Id = Guid.NewGuid(),                                                                                                                                
-                Name = "Anna Jensen",                                                                                                                               
-                Email = "anna.jensen@businessesbjerg.com",                                                                                                          
+                FirstName = "Anna",      
+                LastName = "Jensen",
+                Email = "anna.jensen@businessesbjerg.dk",                                                                                                          
                 PasswordHash = defaultPasswordHash,                                                                                                                 
-                Role = Role.Employee                                                                                                                                
+                Role = Role.Employee,  
+                IsActive = true
             });                                                                                                                                                     
                                                                                                                                                                     
             await db.InsertAsync(new User                                                                                                                           
             {                                                                                                                                                       
                 Id = Guid.NewGuid(),                                                                                                                                
-                Name = "Mikkel Hansen",                                                                                                                             
-                Email = "mikkel.hansen@businessesbjerg.com",                                                                                                        
+                FirstName = "Mikkel", 
+                LastName = "Hansen",
+                Email = "mikkel.hansen@businessesbjerg.dk",                                                                                                        
                 PasswordHash = defaultPasswordHash,                                                                                                                 
-                Role = Role.Employee                                                                                                                                
+                Role = Role.Employee,
+                IsActive = true
             });                                                                                                                                                     
                                                                                                                                                                     
             await transaction.CommitAsync();                                                                                                                        
@@ -100,6 +111,8 @@ public static class DatabaseSeeder
         {
             Id = Guid.NewGuid(),
             AgreementId = holidayActId,
+            ValidFrom = new DateOnly(2026, 1, 1),
+            ValidTo = null,
             Unit = "DAYS",
             Rate = 2.08m,
             EarningStartDay = 1,
@@ -128,6 +141,8 @@ public static class DatabaseSeeder
         {
             Id = Guid.NewGuid(),
             AgreementId = klAgreementId,
+            ValidFrom = new DateOnly(2026, 1, 1),
+            ValidTo = null,
             Unit = "HOURS",
             Rate = 3.083m,
             EarningStartDay = 1,
@@ -141,6 +156,7 @@ public static class DatabaseSeeder
             UsageEndMonth = 4,
             UsageEndOffset = 1
         });
+        
 
         await transaction.CommitAsync(); // we're using transaction here to ensure the data is whole
         //we dont want to have vacation policy inserted without details
@@ -166,5 +182,46 @@ public static class DatabaseSeeder
             Name = "New Year's Eve",
             IsManual = true
         }); //no transaction here - days do not depend on each other in anyy way
+    }
+    
+    private static async Task SeedContractsAndSchedulesAsync(AppDataConnection db)
+    {
+        if (await db.GetTable<Contract>().AnyAsync())
+            return;
+
+        await using var transaction = await db.BeginTransactionAsync();
+
+        // Grab the seeded employees
+        var employees = await db.GetTable<User>()
+            .Where(u => u.Role == Role.Employee)
+            .ToListAsync();
+
+        foreach (var employee in employees)
+        {
+            var contractId = Guid.NewGuid();
+        
+            // Active full-time contract starting Jan 1, 2026
+            await db.InsertAsync(new Contract
+            {
+                Id = contractId,
+                UserId = employee.Id,
+                ValidFrom = new DateOnly(2026, 1, 1),
+                ValidTo = null
+            });
+
+            // Standard Danish full-time week (Monday-Friday, 7.4 hours/day = 37h)
+            for (int day = 1; day <= 5; day++)
+            {
+                await db.InsertAsync(new WorkSchedule
+                {
+                    Id = Guid.NewGuid(),
+                    ContractId = contractId,
+                    Weekday = day,
+                    Hours = 7.4m
+                });
+            }
+        }
+
+        await transaction.CommitAsync();
     }
 }

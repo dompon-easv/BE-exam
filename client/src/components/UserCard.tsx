@@ -2,6 +2,9 @@ import '../css/card.css';
 
 export interface UserDto {
     id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
     initials: string;
     avatarBgColor?: string;
     avatarTextColor?: string;

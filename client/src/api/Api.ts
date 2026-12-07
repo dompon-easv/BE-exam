@@ -70,18 +70,44 @@ export interface UpdateContractDto {
   workSchedules?: UpsertWorkScheduleDto[];
 }
 
+export interface HolidayBalanceResponseDto {
+  /** @format guid */
+  userId?: string;
+  periods?: HolidayPeriodBalanceDto[];
+}
+
+export interface HolidayPeriodBalanceDto {
+  /** @format guid */
+  periodId?: string;
+  agreementTitle?: string;
+  /** @format date */
+  earningStart?: string;
+  /** @format date */
+  earningEnd?: string;
+  /** @format date */
+  usageStart?: string;
+  /** @format date */
+  usageEnd?: string;
+  /** @format decimal */
+  totalAccruedHours?: number;
+}
+
 export interface VacationAgreementResponseDto {
   /** @format guid */
   id?: string;
   title?: string;
   isMandatory?: boolean;
   isOffered?: boolean;
-  details?: VacationDetailDto | null;
+  details?: VacationDetailDto[];
 }
 
 export interface VacationDetailDto {
   /** @format guid */
   id?: string;
+  /** @format date */
+  validFrom?: string;
+  /** @format date */
+  validTo?: string | null;
   unit?: string | null;
   /** @format decimal */
   rate?: number | null;
@@ -133,6 +159,8 @@ export interface CreateVacationAgreementDto {
   usageEndMonth?: number | null;
   /** @format int32 */
   usageEndOffset?: number | null;
+  /** @format date */
+  validFrom?: string;
 }
 
 export interface UpdateVacationAgreementDto {
@@ -162,6 +190,8 @@ export interface UpdateVacationAgreementDto {
   usageEndMonth?: number | null;
   /** @format int32 */
   usageEndOffset?: number | null;
+  /** @format date */
+  validFrom?: string;
 }
 
 export interface ClosedDayDto {
@@ -182,7 +212,8 @@ export interface UpsertClosedDayDto {
 export interface AuthResponseDto {
   /** @format guid */
   id?: string;
-  name?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
   role?: Role;
   token?: string;
@@ -206,13 +237,21 @@ export interface LoginRequestDto {
 export interface UserResponseDto {
   /** @format guid */
   id?: string;
-  name?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
   role?: Role;
 }
 
+export interface UpdateUserRequestDto {
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+}
+
 export interface CreateUserRequestDto {
-  name?: string;
+  firstName?: string;
+  lastName?: string;
   email?: string;
   password?: string;
   role?: Role;
@@ -488,6 +527,7 @@ export class Api<
      * @tags Contracts
      * @name ContractsGetContracts
      * @request GET:/api/Contracts/GetContracts
+     * @secure
      */
     contractsGetContracts: (
       query?: {
@@ -500,6 +540,7 @@ export class Api<
         path: `/api/Contracts/GetContracts`,
         method: "GET",
         query: query,
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -510,6 +551,7 @@ export class Api<
      * @tags Contracts
      * @name ContractsCreateContract
      * @request POST:/api/Contracts/CreateContract
+     * @secure
      */
     contractsCreateContract: (
       data: CreateContractDto,
@@ -519,6 +561,7 @@ export class Api<
         path: `/api/Contracts/CreateContract`,
         method: "POST",
         body: data,
+        secure: true,
         type: ContentType.Json,
         format: "json",
         ...params,
@@ -530,6 +573,7 @@ export class Api<
      * @tags Contracts
      * @name ContractsUpdateContract
      * @request PUT:/api/Contracts/UpdateContract
+     * @secure
      */
     contractsUpdateContract: (
       data: UpdateContractDto,
@@ -544,6 +588,7 @@ export class Api<
         method: "PUT",
         query: query,
         body: data,
+        secure: true,
         type: ContentType.Json,
         format: "json",
         ...params,
@@ -555,6 +600,7 @@ export class Api<
      * @tags Contracts
      * @name ContractsDeleteContract
      * @request DELETE:/api/Contracts/DeleteContract
+     * @secure
      */
     contractsDeleteContract: (
       query?: {
@@ -567,6 +613,31 @@ export class Api<
         path: `/api/Contracts/DeleteContract`,
         method: "DELETE",
         query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Holiday
+     * @name HolidayGetBalance
+     * @request GET:/api/Holiday/balance
+     * @secure
+     */
+    holidayGetBalance: (
+      query?: {
+        /** @format guid */
+        userId?: string | null;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<HolidayBalanceResponseDto, any>({
+        path: `/api/Holiday/balance`,
+        method: "GET",
+        query: query,
+        secure: true,
         format: "json",
         ...params,
       }),
@@ -829,6 +900,62 @@ export class Api<
         secure: true,
         type: ContentType.Json,
         format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags User
+     * @name UserGetUserById
+     * @request GET:/api/User/{id}
+     * @secure
+     */
+    userGetUserById: (id: string, params: RequestParams = {}) =>
+      this.request<UserResponseDto, ProblemDetails>({
+        path: `/api/User/${id}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags User
+     * @name UserUpdateUser
+     * @request PUT:/api/User/{id}
+     * @secure
+     */
+    userUpdateUser: (
+      id: string,
+      data: UpdateUserRequestDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<UserResponseDto, ProblemDetails>({
+        path: `/api/User/${id}`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags User
+     * @name UserDeactivateUser
+     * @request DELETE:/api/User/{id}
+     * @secure
+     */
+    userDeactivateUser: (id: string, params: RequestParams = {}) =>
+      this.request<void, ProblemDetails>({
+        path: `/api/User/${id}`,
+        method: "DELETE",
+        secure: true,
         ...params,
       }),
   };

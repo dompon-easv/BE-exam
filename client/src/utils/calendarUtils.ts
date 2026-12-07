@@ -7,11 +7,14 @@ export interface CalendarCell {
 export function generateCalendarGrid(year: number, monthIndex: number): CalendarCell[] {
     const cells: CalendarCell[] = [];
 
-    const firstDayOfWeek = new Date(year, monthIndex, 1).getDay(); // 0 = Sun, 1 = Mon ...
+    // Convert JS Sunday (0) to 6, and Monday (1) to 0 (Monday-first)
+    const rawDay = new Date(year, monthIndex, 1).getDay();
+    const firstDayOfWeek = (rawDay + 6) % 7; // 0 = Mon, 1 = Tue, ..., 6 = Sun
+
     const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
     const daysInPrevMonth = new Date(year, monthIndex, 0).getDate();
 
-    // 1. Padding days from the previous month
+    // 1. Padding days from previous month
     for (let i = firstDayOfWeek - 1; i >= 0; i--) {
         const day = daysInPrevMonth - i;
         cells.push({
@@ -21,7 +24,7 @@ export function generateCalendarGrid(year: number, monthIndex: number): Calendar
         });
     }
 
-    // 2. Days of the current month
+    // 2. Days of current month
     for (let day = 1; day <= daysInMonth; day++) {
         cells.push({
             date: new Date(year, monthIndex, day),
@@ -30,8 +33,9 @@ export function generateCalendarGrid(year: number, monthIndex: number): Calendar
         });
     }
 
-    // 3. Trailing padding days from the next month (fills out the 35 or 42 grid slots)
-    const remainingSlots = 35 - cells.length > 0 ? 35 - cells.length : 42 - cells.length;
+    // 3. Trailing padding days from next month
+    const totalSlots = cells.length > 35 ? 42 : 35;
+    const remainingSlots = totalSlots - cells.length;
     for (let day = 1; day <= remainingSlots; day++) {
         cells.push({
             date: new Date(year, monthIndex + 1, day),

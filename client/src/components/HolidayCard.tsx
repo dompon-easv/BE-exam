@@ -6,7 +6,7 @@ interface HolidayCardProps {
     type: string;
     expiration: string;
     hoursAvailable: number;
-    equivalentPayout: string;
+    equivalentDays: string;
 }
 
 export function HolidayCard({
@@ -15,7 +15,7 @@ export function HolidayCard({
                                 type,
                                 expiration,
                                 hoursAvailable,
-                                equivalentPayout,
+                                equivalentDays,
                             }: HolidayCardProps) {
     return (
         <article className="holiday-card">

@@ -3,18 +3,20 @@ using infra.Entities;
 namespace service.DTOs;
 
     public record CreateUserRequestDto(
-        string Name,
+        string FirstName,
+        string LastName,
         string Email,
         string Password,
         Role Role);
 
     public record UpdateUserRequestDto(
-        string Name,
-        string Email,
-        Role Role);
+        string FirstName,
+        string LastName,
+        string Email);
 
     public record UserResponseDto(
         Guid Id,
-        string Name,
+        string FirstName,
+        string LastName,
         string Email,
         Role Role);
