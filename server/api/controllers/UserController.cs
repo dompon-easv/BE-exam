@@ -70,4 +70,16 @@ public class UserController(UserService service) : ControllerBase
         }
     }
 
+    [HttpPost("{id:guid}/reset-password")]
+    [Authorize(Roles = nameof(Role.SystemOwner))]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> ResetPassword(Guid id, [FromBody] ResetPasswordRequestDto dto)
+    {
+        //SystemOwner issues a temporary password and forces MustChangePassword 
+        await service.ResetPasswordAsync(id, dto);
+        return NoContent();
+    }
+
 }

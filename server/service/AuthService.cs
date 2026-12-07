@@ -30,6 +30,12 @@ public class AuthService(
             user.LastName,
             user.Email,
             user.Role,
-            token);
+            token,
+            user.MustChangePassword);
+    }
+
+    public Task ChangePasswordAsync(Guid userId, ChangePasswordRequestDto dto)
+    {
+        throw new NotImplementedException();
     }
 }

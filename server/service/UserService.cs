@@ -130,6 +130,11 @@ public class UserService(AppDataConnection db, IPasswordHasher hasher)
 
         return normalisedEmail;
     }
+
+    public Task ResetPasswordAsync(Guid id, ResetPasswordRequestDto dto)
+    {
+        throw new NotImplementedException();
+    }
     
     
 }

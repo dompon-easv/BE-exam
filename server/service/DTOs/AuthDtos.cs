@@ -13,4 +13,9 @@ namespace service.DTOs;
         string LastName,
         string Email,
         Role Role,
-        string Token ); //jwt
+        string Token, //jwt
+        bool MustChangePassword);
+
+    public record ChangePasswordRequestDto(
+        string CurrentPassword,
+        string NewPassword);
