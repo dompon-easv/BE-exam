@@ -26,7 +26,7 @@ public static class DatabaseSeeder
         await SeedUsersAsync(db, hasher);
         await SeedAgreementsAsync(db);
         await SeedClosedDaysAsync(db);
-        await SeedAgreementsAsync(db);
+        await SeedContractsAndSchedulesAsync(db);
     }
 
     private static async Task SeedUsersAsync(AppDataConnection db, IPasswordHasher hasher)
@@ -48,7 +48,8 @@ public static class DatabaseSeeder
             LastName = "Brown",
             Email = "system_owner@businessesbjerg.dk",
             PasswordHash = defaultPasswordHash,
-            Role = Role.SystemOwner
+            Role = Role.SystemOwner,
+            IsActive = true
         });
         
         await db.InsertAsync(new User
@@ -58,7 +59,8 @@ public static class DatabaseSeeder
             LastName = "Black",
             Email = "accountant@businessesbjerg.dk",
             PasswordHash = defaultPasswordHash,
-            Role = Role.Accountant
+            Role = Role.Accountant,
+            IsActive = true
         });
         
         // Sample Employees                                                                                                                                     
@@ -111,7 +113,7 @@ public static class DatabaseSeeder
         {
             Id = Guid.NewGuid(),
             AgreementId = holidayActId,
-            ValidFrom = new DateOnly(2026, 1, 1),
+            ValidFrom = new DateOnly(2025, 1, 1),
             ValidTo = null,
             Unit = "DAYS",
             Rate = 2.08m,
@@ -141,7 +143,7 @@ public static class DatabaseSeeder
         {
             Id = Guid.NewGuid(),
             AgreementId = klAgreementId,
-            ValidFrom = new DateOnly(2026, 1, 1),
+            ValidFrom = new DateOnly(2025, 1, 1),
             ValidTo = null,
             Unit = "HOURS",
             Rate = 3.083m,
@@ -205,6 +207,7 @@ public static class DatabaseSeeder
             {
                 Id = contractId,
                 UserId = employee.Id,
+                Fte = 1.0m,
                 ValidFrom = new DateOnly(2026, 1, 1),
                 ValidTo = null
             });

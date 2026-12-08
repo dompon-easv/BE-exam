@@ -7,7 +7,10 @@ public record HolidayPeriodBalanceDto(
     DateOnly EarningEnd,
     DateOnly UsageStart,
     DateOnly UsageEnd,
-    decimal TotalAccruedHours
+    decimal TotalAccruedHours,
+    decimal TransferredHours, // positive or negative
+    decimal UsedHours, // approved and pending together
+    decimal AvailableHours // accrued + transferred - used
 );
 
 public record HolidayBalanceResponseDto(

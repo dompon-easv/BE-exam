@@ -31,6 +31,23 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
         return auth.Token;
     }
 
+    private static async Task<Guid> CreateTestEmployeeAsync(HttpClient client)
+    {
+        var uniqueEmail = $"contract.test.{Guid.NewGuid():N}@businessesbjerg.dk";
+        var userRes = await client.PostAsJsonAsync("/api/User",
+            new CreateUserRequestDto(
+                FirstName: "Test",
+                LastName: "Employee",
+                Email: uniqueEmail,
+                Password: "Test1234",
+                Role: Role.Employee
+            ));
+        userRes.EnsureSuccessStatusCode();
+        var testUser = await userRes.Content.ReadFromJsonAsync<UserResponseDto>(JsonOptions);
+        Assert.NotNull(testUser);
+        return testUser.Id;
+    }
+
     [Fact]
     public async Task Employee_CanReadOwnContract_ModifyingForbidden()
     {
@@ -44,6 +61,11 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
             $"/api/Contracts/GetContracts?userId={annaId}", JsonOptions);
         Assert.NotNull(allContracts);
         Assert.All(allContracts, c => Assert.Equal(annaId, c.UserId));
+
+        var ownContractsDefault = await client.GetFromJsonAsync<List<ContractResponseDto>>(
+            "/api/Contracts/GetContracts", JsonOptions);
+        Assert.NotNull(ownContractsDefault);
+        Assert.All(ownContractsDefault, c => Assert.Equal(annaId, c.UserId));
 
         var dto = new CreateContractDto(
             UserId: annaId,
@@ -64,6 +86,22 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Employee_CannotReadOtherEmployeesContracts_ReturnsForbidden()
+    {
+        using var adminClient = CreateClient();
+        var adminToken = await LoginAsAsync(adminClient, "system_owner@businessesbjerg.dk");
+        adminClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var otherEmployeeId = await CreateTestEmployeeAsync(adminClient);
+
+        using var employeeClient = CreateClient();
+        var employeeToken = await LoginAsAsync(employeeClient, "anna.jensen@businessesbjerg.dk");
+        employeeClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", employeeToken);
+
+        var response = await employeeClient.GetAsync($"/api/Contracts/GetContracts?userId={otherEmployeeId}");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task SystemOwner_CanCreateContract_AndReadIt()
     {
         using var client = CreateClient();
@@ -71,18 +109,7 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         // 1. Create a fresh employee without existing contracts
-        var uniqueEmail = $"contract.test.{Guid.NewGuid():N}@businessesbjerg.dk";
-        var userRes = await client.PostAsJsonAsync("/api/User", 
-            new CreateUserRequestDto(
-                FirstName:"Test",
-                LastName:"Employee",
-                Email: uniqueEmail,
-                Password: "Test1234",
-                Role: Role.Employee
-                ));
-        userRes.EnsureSuccessStatusCode();
-        var testUser = await userRes.Content.ReadFromJsonAsync<UserResponseDto>(JsonOptions);
-        var targetUserId = testUser!.Id;
+        var targetUserId = await CreateTestEmployeeAsync(client);
 
         // 2. Create the contract
         var dto = new CreateContractDto(
@@ -181,12 +208,10 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
         var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        var users = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
-        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.dk").Id;
-
+        var targetUserId = await CreateTestEmployeeAsync(client);
 
         var dto = new CreateContractDto(
-            UserId: annaId,
+            UserId: targetUserId,
             Fte: 1.0m,
             ValidFrom: DateOnly.FromDateTime(DateTime.Now),
             ValidTo: DateOnly.FromDateTime(DateTime.Now).AddDays(100),
@@ -201,9 +226,9 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
 
         var createResponse = await client.PostAsJsonAsync("/api/Contracts/CreateContract", dto);
         Assert.Equal(HttpStatusCode.OK, createResponse.StatusCode);
-        
+
         var newDto = new CreateContractDto(
-            UserId: annaId,
+            UserId: targetUserId,
             Fte: 1.0m,
             ValidFrom: DateOnly.FromDateTime(DateTime.Now).AddDays(50),
             ValidTo: DateOnly.FromDateTime(DateTime.Now).AddDays(150),
@@ -215,7 +240,7 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
                 new(Weekday: 4, Hours: 8),
                 new(Weekday: 5, Hours: 5)
             });
-        
+
         var createNewResponse = await client.PostAsJsonAsync("/api/Contracts/CreateContract", newDto);
         Assert.Equal(HttpStatusCode.BadRequest, createNewResponse.StatusCode);
     }
@@ -227,12 +252,10 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
         var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        var users = await client.GetFromJsonAsync<List<UserResponseDto>>("/api/User", JsonOptions);
-        var annaId = users!.First(u => u.Email == "anna.jensen@businessesbjerg.dk").Id;
-
+        var targetUserId = await CreateTestEmployeeAsync(client);
 
         var dto = new CreateContractDto(
-            UserId: annaId,
+            UserId: targetUserId,
             Fte: 1.0m,
             ValidFrom: DateOnly.FromDateTime(DateTime.Now).AddDays(1),
             ValidTo: DateOnly.FromDateTime(DateTime.Now).AddDays(100),
@@ -247,18 +270,16 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
 
         var createResponse = await client.PostAsJsonAsync("/api/Contracts/CreateContract", dto);
         Assert.Equal(HttpStatusCode.OK, createResponse.StatusCode);
-        
+
         var created = await createResponse.Content.ReadFromJsonAsync<ContractResponseDto>(JsonOptions);
         Assert.NotNull(created);
-        
+
         var deleteResponse = await client.DeleteAsync($"/api/Contracts/DeleteContract?id={created.Id}");
+        Assert.Equal(HttpStatusCode.OK, deleteResponse.StatusCode);
 
         var allContracts = await client.GetFromJsonAsync<List<ContractResponseDto>>(
-            $"/api/Contracts/GetContracts?userId={annaId}", JsonOptions);
+            $"/api/Contracts/GetContracts?userId={targetUserId}", JsonOptions);
         Assert.NotNull(allContracts);
         Assert.DoesNotContain(allContracts, c => c.Id == created.Id);
-
     }
-
-
 }
