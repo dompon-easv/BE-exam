@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using infra.Entities;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using service.DTOs;
 
 namespace integrationTests;
@@ -368,6 +370,87 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         Assert.Equal(HttpStatusCode.NotFound, missingRes.StatusCode);
     }
 
-    // TODO (#64 Step 2 Red -> Green): Add integration test verifying Production requires Seed:SystemOwnerPassword and skips seeding demo "Test1234" users.
+    [Fact]
+    public void Production_WithoutSeedPassword_ThrowsInvalidOperationException()
+    {
+        //arrange - use a fresh factor so each run gets en empty SQLite file before SeedUsersAsync executes
+        using var baseFactory = new CustomWebApplicationFactory();
+        using var prodFactory = baseFactory.WithWebHostBuilder(builder =>
+        {
+            //override environment after base ConfigureWebHost to force Production seeding rules
+            builder.UseEnvironment("Production");
+        });
+        
+        //startup fails fast when Seed:SystemOwnerPassword is missing in Production
+        Assert.Throws<InvalidOperationException>(() => prodFactory.CreateClient());
+    }
+
+    [Fact]
+    public async Task Production_WithOnlySystemOwnerPassword_SeedsOnlySystemOwner()
+    {
+        //boot Production host with Seed:SystemOwnerPassword provided via configuration
+        using var baseFactory = new CustomWebApplicationFactory();                                                                                                            
+        using var prodFactory = baseFactory.WithWebHostBuilder(builder =>                                                                                                     
+        {                                                                                                                                                                     
+            builder.UseEnvironment("Production");                                                                                                                             
+            builder.ConfigureAppConfiguration((_, config) =>                                                                                                                  
+            {                                                                                                                                                                 
+                config.AddInMemoryCollection(new Dictionary<string, string?>                                                                                                  
+                {                                                                                                                                                             
+                    ["Seed:SystemOwnerPassword"] = "ProdOwnerSecret1"                                                                                                         
+                });                                                                                                                                                           
+            });                                                                                                                                                               
+        });
+
+        using var client = prodFactory.CreateClient();
+        
+        //SystemOwner logs in with configure secret and MustChangePassword = true
+        var ownerAuth = await LoginWithResponseAsync(
+            client,
+            "system_owner@businessesbjerg.dk",
+            "ProdOwnerSecret1");
+        Assert.True(ownerAuth.MustChangePassword);
+        
+        //demo employee accounts are not seeded without Seed:DemoUserPassword
+        var demoLoginRes = await client.PostAsJsonAsync(
+            "/api/Auth/login",
+            new LoginRequestDto("anna.jensen@businessesbjerg.dk", "Test1234"));
+        Assert.Equal(HttpStatusCode.Unauthorized, demoLoginRes.StatusCode);
+    }
+   
+    [Fact]
+    public async Task Production_WithDemoPassword_SeedsDemoUsersWithConfiguredSecret()
+    {
+        // boot Production host with both SystemOwner and DemoUser secrets set  
+        using var baseFactory = new CustomWebApplicationFactory();                                                                                                            
+            using var prodFactory = baseFactory.WithWebHostBuilder(builder =>                                                                                                     
+            {                                                                                                                                                                     
+                builder.UseEnvironment("Production");                                                                                                                             
+                builder.ConfigureAppConfiguration((_, config) =>                                                                                                                  
+                {                                                                                                                                                                 
+                    config.AddInMemoryCollection(new Dictionary<string, string?>                                                                                                  
+                    {                                                                                                                                                             
+                        ["Seed:SystemOwnerPassword"] = "ProdOwnerSecret1",                                                                                                        
+                        ["Seed:DemoUserPassword"] = "ProdDemoSecret1"                                                                                                             
+                    });                                                                                                                                                           
+                });                                                                                                                                                               
+            });
+            using var client = prodFactory.CreateClient();
+           
+            //hardcoded Test1234 must fail in Production
+            var hardcodedLoginRes = await client.PostAsJsonAsync(
+                "/api/Auth/login",
+                new LoginRequestDto("anna.jensen@businessesbjerg.dk",
+                    "Test1234"));
+            Assert.Equal(HttpStatusCode.Unauthorized, hardcodedLoginRes.StatusCode);
+            
+            //demo accounts use configured secret with MustChangePassword = false
+            var demoAuth = await LoginWithResponseAsync(
+                client,
+                "anna.jensen@businessesbjerg.dk",
+                "ProdDemoSecret1");
+            Assert.False(demoAuth.MustChangePassword);
+
+    }
    
 }

@@ -17,7 +17,8 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        // TODO (#64 Step 2): Set builder.UseEnvironment("IntegrationTests") so DatabaseSeeder seeds demo accounts in tests while Production requires Seed:SystemOwnerPassword.
+        //run tests under IntegrationsTests so demo "Test1234" user still seed in Release/CI builds
+        builder.UseEnvironment("IntegrationTests");
         // Ensures JwtSecret exists even in CI (Release mode without appsettings.Development.json)     
         builder.ConfigureAppConfiguration((_, config) =>
         {
