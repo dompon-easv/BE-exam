@@ -9,7 +9,7 @@ public record CreateHolidayRequestDto(
     DateOnly EndDate);
     
     public record HolidayRequestResponseDto(
-        Guid id,
+        Guid Id,
         Guid UserId, 
         Guid BalanceId,                                                                                                                                                           
         DateOnly StartDate,                                                                                                                                                       

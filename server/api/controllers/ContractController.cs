@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using infra.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,9 +14,20 @@ public class ContractsController(IContractService contractService) : ControllerB
 {
     [HttpGet(nameof(GetContracts))]
     [Authorize]
-    public async Task<List<ContractResponseDto>> GetContracts(Guid userId)
+    public async Task<ActionResult<List<ContractResponseDto>>> GetContracts([FromQuery] Guid? userId)
     {
-        return await contractService.GetContractsAsync(userId);
+        var rawClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(rawClaim, out var callerId))
+            return Unauthorized();
+
+        var isManager = User.IsInRole(nameof(Role.SystemOwner)) || User.IsInRole(nameof(Role.Accountant));
+        var targetUserId = userId ?? callerId;
+
+        if (targetUserId != callerId && !isManager)
+            return Forbid();
+
+        var contracts = await contractService.GetContractsAsync(targetUserId);
+        return Ok(contracts);
     }
 
     [HttpPost(nameof(CreateContract))]
