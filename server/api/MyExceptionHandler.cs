@@ -16,6 +16,7 @@ public class MyExceptionHandler : IExceptionHandler
             KeyNotFoundException => (StatusCodes.Status404NotFound, "Resource Not Found"),
             ValidationException => (StatusCodes.Status400BadRequest, "Validation Error"),
             InvalidOperationException => (StatusCodes.Status400BadRequest, "Bad Request"),
+            UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
             _ => (StatusCodes.Status500InternalServerError, "Internal Server Error")
         };
 

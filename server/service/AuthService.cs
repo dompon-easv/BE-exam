@@ -1,4 +1,6 @@
+using System.ComponentModel.DataAnnotations;
 using infra.data;
+using LinqToDB;
 using LinqToDB.Async;
 using service.Auth;
 using service.DTOs;
@@ -34,13 +36,38 @@ public class AuthService(
             user.MustChangePassword);
     }
 
-    public Task ChangePasswordAsync(Guid userId, ChangePasswordRequestDto dto)
+    public async Task ChangePasswordAsync(Guid userId, ChangePasswordRequestDto dto)
     {
-        // TODO (#64 Step 1 Green):
-        // 1. Make method async and load active user by userId (throw UnauthorizedAccessException if missing/inactive).
-        // 2. Verify dto.CurrentPassword via hasher.VerifyHashedPassword (throw ValidationException if wrong).
-        // 3. Validate dto.NewPassword is at least 8 chars and differs from dto.CurrentPassword (throw ValidationException).
-        // 4. Hash dto.NewPassword, update PasswordHash, and set MustChangePassword = false in db.Users.
-        throw new NotImplementedException();
+        //only active account may rotate their password
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.IsActive)
+                   ?? throw new UnauthorizedAccessException("User is not active");
+        
+        //verify the caller knows the current passwrod
+        if (!hasher.VerifyHashedPassword(dto.CurrentPassword, user.PasswordHash))
+        {
+            throw new ValidationException("Current password is incorrect");
+        }
+        
+        //enforce minimum length 
+        if (string.IsNullOrWhiteSpace(dto.NewPassword) || dto.NewPassword.Length < 8)
+        {
+            throw new ValidationException("New password must be at least 8 characters long");
+        }
+        
+        ///reject reusing the existing password
+        if (dto.NewPassword == dto.CurrentPassword)
+        {
+            throw new ValidationException("New password must be different that the current one");
+        }
+        
+        //hash with fresh Argo2id salt and clear the forced-change flag atomically
+        string newHash = hasher.HashAndSaltPassword(dto.NewPassword);
+
+        await db.Users
+            .Where(u => u.Id == userId)
+            .Set(u => u.PasswordHash, newHash)
+            .Set(u => u.MustChangePassword, false)
+            .UpdateAsync();
+
     }
 }
