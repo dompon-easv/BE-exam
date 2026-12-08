@@ -60,6 +60,8 @@ builder.Services.AddScoped<IContractService, ContractService>();
 builder.Services.AddScoped<IHolidayAccrualService, HolidayAccrualService>();
 builder.Services.AddScoped<IHolidayAccrualProcessor, HolidayAccrualProcessor>();
 builder.Services.AddScoped<IHolidayBalanceService, HolidayBalanceService>();
+builder.Services.AddScoped<IHolidayCalculator, HolidayCalculator>();
+builder.Services.AddScoped<IHolidayRequestService, HolidayRequestService>();
 builder.Services.AddControllers();
 
 // Configure JSON serializer to emit string enum values instead of numbers   
