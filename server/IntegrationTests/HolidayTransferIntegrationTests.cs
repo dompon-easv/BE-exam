@@ -283,6 +283,8 @@ public class HolidayTransferIntegrationTests(CustomWebApplicationFactory factory
         Assert.Equal(HttpStatusCode.OK, balanceResponse.StatusCode);
 
         var balance = await balanceResponse.Content.ReadFromJsonAsync<HolidayBalanceResponseDto>(JsonOptions);
+        // Guard against null deserialization and satisfy nullable static analysis
+        Assert.NotNull(balance);
         var period1 = balance.Periods.First(p => p.PeriodId == currentPeriod.Id);
         var period2 = balance.Periods.First(p => p.PeriodId == nextPeriod.Id);
         
