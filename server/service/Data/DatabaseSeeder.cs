@@ -2,15 +2,16 @@ using infra.data;
 using infra.Entities;
 using LinqToDB;
 using LinqToDB.Async;
+using Microsoft.Extensions.Configuration;
 using service.Security;
-using LinqToDB.Data;
+
+  
 
 namespace service.Data;
 
 public static class DatabaseSeeder
 {
-    // TODO (#64 Step 2): Add IHostEnvironment env and IConfiguration configuration parameters and forward them to SeedUsersAsync.
-    public static async Task SeedAsync(AppDataConnection db, IPasswordHasher hasher)
+    public static async Task SeedAsync(AppDataConnection db, IPasswordHasher hasher, IConfiguration configuration, bool seedDemoData)
         //we use a task to avoid bottlenecks while populating the database
 
     {
@@ -24,26 +25,43 @@ public static class DatabaseSeeder
         await db.CreateTableAsync<HolidayRequest>(tableOptions: TableOptions.CreateIfNotExists);
         await db.CreateTableAsync<HolidayTransferRequest>(tableOptions: TableOptions.CreateIfNotExists);
         await db.CreateTableAsync<HolidayLedgerEntry>(tableOptions: TableOptions.CreateIfNotExists);
-        await SeedUsersAsync(db, hasher);
+        await SeedUsersAsync(db, hasher, configuration,seedDemoData);
         await SeedAgreementsAsync(db);
         await SeedClosedDaysAsync(db);
         await SeedContractsAndSchedulesAsync(db);
     }
 
-    private static async Task SeedUsersAsync(AppDataConnection db, IPasswordHasher hasher)
+    private static async Task SeedUsersAsync(
+        AppDataConnection db,
+        IPasswordHasher hasher,
+        IConfiguration configuration,
+        bool seedDemoData)
     {
+        //skip seeding once any user exists so Production can remove boostrap env vars after init setup
         if (await db.GetTable<User>().AnyAsync())
             return;
 
+        //production requires an explicit SystemOwner secret /Development/Tests fall back to Test1234
+        string? configureOwnerPassword = configuration["Seed:SystemOwnerPassword"];
+        string ownerPassword = ResolveSeedPassword(
+            configureOwnerPassword,
+            seedDemoData,
+            requiredInProduction: true,
+            "Seed:SystemOwnerPassword")!;
+
+        //production seeds demo accounts (Accountant/Employees) only when Seed:DemoUserPassword is configured                                                                
+        string? configuredDemoPassword = configuration["Seed:DemoUserPassword"];
+        string? demoPassword = ResolveSeedPassword(
+            configuredDemoPassword,
+            seedDemoData,
+            requiredInProduction: false,
+            "Seed:DemoUserPassword");
         //all baseline users commit together or roll back on failure   
         await using var transaction = await db.BeginTransactionAsync();
 
-        // TODO (#64 Step 2): Accept IHostEnvironment + IConfiguration, and branch on IsDevelopment() / IsEnvironment("IntegrationTests"):
-        // - Dev/IntegrationTests: seed the 4 demo accounts with "Test1234" and MustChangePassword = false.
-        // - Production: require configuration["Seed:SystemOwnerPassword"] (throw InvalidOperationException if missing/whitespace),
-        //   seed only SystemOwner with MustChangePassword = true, and skip demo accounts.
-        // Compute Argon2id hash with a fresh cryptographically random salt  
-        string defaultPasswordHash = hasher.HashAndSaltPassword("Test1234");
+        // Compute Argon2id hashes with fresh cryptographically random salts                                                                                                  
+        string ownerPasswordHash = hasher.HashAndSaltPassword(ownerPassword);
+
 
         //baseline SystemOwner
         await db.InsertAsync(new User
@@ -52,47 +70,78 @@ public static class DatabaseSeeder
             FirstName = "Michael",
             LastName = "Brown",
             Email = "system_owner@businessesbjerg.dk",
-            PasswordHash = defaultPasswordHash,
+            PasswordHash = ownerPasswordHash,
             Role = Role.SystemOwner,
-            IsActive = true
+            IsActive = true,
+            MustChangePassword = !seedDemoData
         });
-        
-        await db.InsertAsync(new User
+
+        if (demoPassword != null)
         {
-            Id = Guid.NewGuid(),
-            FirstName = "Sarah",
-            LastName = "Black",
-            Email = "accountant@businessesbjerg.dk",
-            PasswordHash = defaultPasswordHash,
-            Role = Role.Accountant,
-            IsActive = true
-        });
-        
-        // Sample Employees                                                                                                                                     
-            await db.InsertAsync(new User                                                                                                                           
-            {                                                                                                                                                       
-                Id = Guid.NewGuid(),                                                                                                                                
-                FirstName = "Anna",      
+            string demoPasswordHash = hasher.HashAndSaltPassword(demoPassword);
+            await db.InsertAsync(new User
+            {
+                Id = Guid.NewGuid(),
+                FirstName = "Sarah",
+                LastName = "Black",
+                Email = "accountant@businessesbjerg.dk",
+                PasswordHash = demoPasswordHash,
+                Role = Role.Accountant,
+                IsActive = true,
+                MustChangePassword = false
+            });
+
+            // Sample Employees                                                                                                                                     
+            await db.InsertAsync(new User
+            {
+                Id = Guid.NewGuid(),
+                FirstName = "Anna",
                 LastName = "Jensen",
-                Email = "anna.jensen@businessesbjerg.dk",                                                                                                          
-                PasswordHash = defaultPasswordHash,                                                                                                                 
-                Role = Role.Employee,  
-                IsActive = true
-            });                                                                                                                                                     
-                                                                                                                                                                    
-            await db.InsertAsync(new User                                                                                                                           
-            {                                                                                                                                                       
-                Id = Guid.NewGuid(),                                                                                                                                
-                FirstName = "Mikkel", 
-                LastName = "Hansen",
-                Email = "mikkel.hansen@businessesbjerg.dk",                                                                                                        
-                PasswordHash = defaultPasswordHash,                                                                                                                 
+                Email = "anna.jensen@businessesbjerg.dk",
+                PasswordHash = demoPasswordHash,
                 Role = Role.Employee,
-                IsActive = true
-            });                                                                                                                                                     
-                                                                                                                                                                    
-            await transaction.CommitAsync();                                                                                                                        
-        
+                IsActive = true,
+                MustChangePassword = false
+            });
+
+            await db.InsertAsync(new User
+            {
+                Id = Guid.NewGuid(),
+                FirstName = "Mikkel",
+                LastName = "Hansen",
+                Email = "mikkel.hansen@businessesbjerg.dk",
+                PasswordHash = demoPasswordHash,
+                Role = Role.Employee,
+                IsActive = true,
+                MustChangePassword = false
+            });
+        }
+
+        await transaction.CommitAsync();
+    }
+
+    private static string? ResolveSeedPassword(
+        string? configuredPassword,
+        bool seedDemoData,
+        bool requiredInProduction,
+        string configKey)
+    {
+        if (string.IsNullOrWhiteSpace(configuredPassword))                                                                                                                    
+        {
+                // Dev/IntegrationTests use Test1234; Production either requires the key or returns null to skip optional demo seeds                                              
+                if (seedDemoData)
+                    return "Test1234";
+
+                if (requiredInProduction)
+                    throw new InvalidOperationException($"{configKey} (minimum 8 characters) is required in Production.");
+
+                return null;
+        }
+
+        if (configuredPassword.Length < 8)
+            throw new InvalidOperationException($"{configKey} must be at least 8 characters long.");
+
+        return configuredPassword;      
     }
 
 
