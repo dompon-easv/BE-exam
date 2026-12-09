@@ -198,4 +198,12 @@ public class HolidayRequestService(
                 r.ReviewedAt))
             .ToListAsync(ct);
     }
+
+    public Task<HolidayRequestResponseDto> RequestCancellationAsync(
+        Guid requestId,
+        Guid callerid,
+        CancellationToken ct = default)
+    {
+        throw new NotImplementedException();
+    }
 }
