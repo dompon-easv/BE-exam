@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { VacationRowCard, VacationItemDto } from '../components/VacationRowCard';
+import { VacationRowCard, type VacationItemDto } from '../components/VacationRowCard';
 import '../css/view.css';
 
 const HARDCODED_VACATIONS: VacationItemDto[] = [

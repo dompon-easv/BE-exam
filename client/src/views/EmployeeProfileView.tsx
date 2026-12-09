@@ -14,7 +14,10 @@ import type { ContractResponseDto } from '@/api/Api.ts';
 interface PeriodState extends VacationPeriodOption {
     type: string;
     expiration: string;
-    equivalentPayout: string;
+    totalAccruedHours: number;
+    transferredHours: number;
+    usedHours: number;
+    hoursAvailable: number;
 }
 
 const INITIAL_REQUESTS: PendingRequestDto[] = [
@@ -99,6 +102,10 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
     const [periods, setPeriods] = useState<PeriodState[]>([]);
     const [loadingPeriods, setLoadingPeriods] = useState(true);
 
+    const activeContract =
+        contracts.find((c) => c.badgeLabel === 'CURRENT CONTRACT') ?? contracts[0];
+    const currentFte = activeContract?.fte ?? 1.0;
+
     const loadContracts = useCallback(async () => {
         if (!id) {
             setLoadingContracts(false);
@@ -152,8 +159,10 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
                 periodRange: formatPeriodRange(p.earningStart, p.earningEnd),
                 type: p.agreementTitle ?? 'Vacation Agreement',
                 expiration: formatMonthYear(p.usageEnd),
-                hoursAvailable: p.totalAccruedHours ?? 0,
-                equivalentPayout: '—',
+                totalAccruedHours: p.totalAccruedHours ?? 0,
+                transferredHours: p.transferredHours ?? 0,
+                usedHours: p.usedHours ?? 0,
+                hoursAvailable: p.availableHours ?? 0,
             }));
             setPeriods(fetched);
         } catch (err) {
@@ -230,26 +239,28 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
         }
         };
 
-    const handleTransferHours = ({
-                                     fromId,
-                                     toId,
-                                     hours,
-                                 }: {
+    const handleTransferHours = async ({
+                                           fromId,
+                                           toId,
+                                           hours,
+                                       }: {
         fromId: string;
         toId: string;
         hours: number;
     }) => {
-        setPeriods((prev) =>
-            prev.map((p) => {
-                if (p.id === fromId) {
-                    return { ...p, hoursAvailable: Math.max(0, p.hoursAvailable - hours) };
-                }
-                if (p.id === toId) {
-                    return { ...p, hoursAvailable: p.hoursAvailable + hours };
-                }
-                return p;
-            })
-        );
+        if (!id) return;
+        try {
+            await MyApi.api.holidayTransferTransferDays({
+                employeeId: id,
+                fromPeriodId: fromId,
+                toPeriodId: toId,
+                hours,
+            });
+            setIsTransferModalOpen(false);
+            await loadHolidayPeriods();
+        } catch (err) {
+            showApiError(err, 'Failed to transfer holiday hours.');
+        }
     };
 
     const handleOpenAddContract = () => {
@@ -292,7 +303,7 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
 
             setIsContractModalOpen(false);
             setContractToEdit(null);
-            await loadContracts();
+            await Promise.all([loadContracts(), loadHolidayPeriods()]);
         } catch (err: any) {
             alert(err?.error?.detail || err?.error?.title || 'Failed to save contract.');
             showApiError(err, 'Failed to load vacation agreements.');
@@ -372,7 +383,9 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
                                 type={period.type}
                                 expiration={period.expiration}
                                 hoursAvailable={period.hoursAvailable}
-                                equivalentPayout={period.equivalentPayout}
+                                totalAccruedHours={period.totalAccruedHours}
+                                transferredHours={period.transferredHours}
+                                usedHours={period.usedHours}
                             />
                         ))}
                     </div>
@@ -426,6 +439,7 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
                 <TransferVacationModal
                     isOpen={isTransferModalOpen}
                     periods={periods}
+                    fte={currentFte}
                     onClose={() => setIsTransferModalOpen(false)}
                     onTransfer={handleTransferHours}
                 />

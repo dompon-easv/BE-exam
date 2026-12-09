@@ -16,6 +16,20 @@ export enum Role {
   SystemOwner = "SystemOwner",
 }
 
+export enum TransferRequestStatus {
+  Pending = "Pending",
+  Approved = "Approved",
+  Rejected = "Rejected",
+}
+
+export enum HolidayRequestStatus {
+  Pending = "Pending",
+  Approved = "Approved",
+  Rejected = "Rejected",
+  CancellationRequested = "CancellationRequested",
+  Cancelled = "Cancelled",
+}
+
 export interface ContractResponseDto {
   /** @format guid */
   id?: string;
@@ -90,6 +104,71 @@ export interface HolidayPeriodBalanceDto {
   usageEnd?: string;
   /** @format decimal */
   totalAccruedHours?: number;
+  /** @format decimal */
+  transferredHours?: number;
+  /** @format decimal */
+  usedHours?: number;
+  /** @format decimal */
+  availableHours?: number;
+}
+
+export interface HolidayRequestResponseDto {
+  /** @format guid */
+  id?: string;
+  /** @format guid */
+  userId?: string;
+  /** @format guid */
+  balanceId?: string;
+  /** @format date */
+  startDate?: string;
+  /** @format date */
+  endDate?: string;
+  /** @format decimal */
+  hoursDeducted?: number;
+  isMainHoliday?: boolean;
+  status?: HolidayRequestStatus;
+  /** @format date-time */
+  createdAt?: string;
+  /** @format guid */
+  reviewedById?: string | null;
+  /** @format date-time */
+  reviewedAt?: string | null;
+}
+
+export interface CreateHolidayRequestDto {
+  /** @format guid */
+  balanceId?: string;
+  /** @format date */
+  startDate?: string;
+  /** @format date */
+  endDate?: string;
+}
+
+export interface HolidayTransferResponseDto {
+  /** @format guid */
+  id?: string;
+  /** @format guid */
+  userId?: string;
+  /** @format guid */
+  fromBalanceId?: string;
+  /** @format guid */
+  toBalanceId?: string | null;
+  /** @format decimal */
+  hours?: number;
+  status?: TransferRequestStatus;
+  /** @format date-time */
+  createdAt?: string;
+}
+
+export interface TransferHolidayDaysDto {
+  /** @format guid */
+  employeeId?: string;
+  /** @format guid */
+  fromPeriodId?: string;
+  /** @format guid */
+  toPeriodId?: string;
+  /** @format decimal */
+  hours?: number;
 }
 
 export interface VacationAgreementResponseDto {
@@ -217,6 +296,7 @@ export interface AuthResponseDto {
   email?: string;
   role?: Role;
   token?: string;
+  mustChangePassword?: boolean;
 }
 
 export interface ProblemDetails {
@@ -232,6 +312,11 @@ export interface ProblemDetails {
 export interface LoginRequestDto {
   email?: string;
   password?: string;
+}
+
+export interface ChangePasswordRequestDto {
+  currentPassword?: string;
+  newPassword?: string;
 }
 
 export interface UserResponseDto {
@@ -255,6 +340,10 @@ export interface CreateUserRequestDto {
   email?: string;
   password?: string;
   role?: Role;
+}
+
+export interface ResetPasswordRequestDto {
+  temporaryPassword?: string;
 }
 
 export type QueryParamsType = Record<string | number, any>;
@@ -532,7 +621,7 @@ export class Api<
     contractsGetContracts: (
       query?: {
         /** @format guid */
-        userId?: string;
+        userId?: string | null;
       },
       params: RequestParams = {},
     ) =>
@@ -638,6 +727,84 @@ export class Api<
         method: "GET",
         query: query,
         secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Holiday
+     * @name HolidayCreateRequest
+     * @request POST:/api/Holiday/requests
+     * @secure
+     */
+    holidayCreateRequest: (
+      data: CreateHolidayRequestDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<HolidayRequestResponseDto, any>({
+        path: `/api/Holiday/requests`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Holiday
+     * @name HolidayApproveRequest
+     * @request PATCH:/api/Holiday/requests/{id}/approve
+     * @secure
+     */
+    holidayApproveRequest: (id: string, params: RequestParams = {}) =>
+      this.request<HolidayRequestResponseDto, any>({
+        path: `/api/Holiday/requests/${id}/approve`,
+        method: "PATCH",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Holiday
+     * @name HolidayRejectRequest
+     * @request PATCH:/api/Holiday/requests/{id}/reject
+     * @secure
+     */
+    holidayRejectRequest: (id: string, params: RequestParams = {}) =>
+      this.request<HolidayRequestResponseDto, any>({
+        path: `/api/Holiday/requests/${id}/reject`,
+        method: "PATCH",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags HolidayTransfer
+     * @name HolidayTransferTransferDays
+     * @request POST:/api/HolidayTransfer
+     * @secure
+     */
+    holidayTransferTransferDays: (
+      data: TransferHolidayDaysDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<HolidayTransferResponseDto, any>({
+        path: `/api/HolidayTransfer`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
         format: "json",
         ...params,
       }),
@@ -870,6 +1037,27 @@ export class Api<
     /**
      * No description
      *
+     * @tags Auth
+     * @name AuthChangePassword
+     * @request POST:/api/Auth/change-password
+     * @secure
+     */
+    authChangePassword: (
+      data: ChangePasswordRequestDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, ProblemDetails>({
+        path: `/api/Auth/change-password`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
      * @tags User
      * @name UserGetUsers
      * @request GET:/api/User
@@ -956,6 +1144,28 @@ export class Api<
         path: `/api/User/${id}`,
         method: "DELETE",
         secure: true,
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags User
+     * @name UserResetPassword
+     * @request POST:/api/User/{id}/reset-password
+     * @secure
+     */
+    userResetPassword: (
+      id: string,
+      data: ResetPasswordRequestDto,
+      params: RequestParams = {},
+    ) =>
+      this.request<void, ProblemDetails>({
+        path: `/api/User/${id}/reset-password`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
         ...params,
       }),
   };
