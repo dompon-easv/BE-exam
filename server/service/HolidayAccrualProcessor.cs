@@ -72,9 +72,15 @@ public class HolidayAccrualProcessor : IHolidayAccrualProcessor
 
         int totalEntriesCreated = 0;
         var current = new DateOnly(earliestStart.Year, earliestStart.Month, 1);
-        var targetMonthStart = new DateOnly(target.Year, target.Month, 1);
 
-        while (current <= targetMonthStart)
+        // Ferieloven § 5: monthly holiday is accrued at the end of each completed month,
+        // never prematurely for an in-progress month.
+        var targetMonthStart = new DateOnly(target.Year, target.Month, 1);
+        var lastCompletedMonthStart = target.Day == DateTime.DaysInMonth(target.Year, target.Month)
+            ? targetMonthStart
+            : targetMonthStart.AddMonths(-1);
+
+        while (current <= lastCompletedMonthStart)
         {
             var (monthStart, monthEnd) = GetMonthBounds(current.Year, current.Month);
             var activeAgreements = await LoadActiveAgreementsAsync(monthStart, monthEnd, ct);

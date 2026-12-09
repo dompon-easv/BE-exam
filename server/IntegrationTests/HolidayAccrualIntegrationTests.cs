@@ -28,7 +28,7 @@ public class HolidayAccrualIntegrationTests(CustomWebApplicationFactory factory)
         Assert.True(entriesCreated >= 1);
 
         var holidayAct = await db.GetTable<VacationAgreement>()
-            .FirstAsync(a => a.Title == "The holiday Act");
+            .FirstAsync(a => a.Title == "The Holiday Act");
 
         var period = await db.GetTable<HolidayPeriod>()
             .FirstOrDefaultAsync(p => p.UserId == user.Id && p.AgreementId == holidayAct.Id);
@@ -90,7 +90,7 @@ public class HolidayAccrualIntegrationTests(CustomWebApplicationFactory factory)
 
         // Assert
         var holidayAct = await db.GetTable<VacationAgreement>()
-            .FirstAsync(a => a.Title == "The holiday Act");
+            .FirstAsync(a => a.Title == "The Holiday Act");
 
         var period = await db.GetTable<HolidayPeriod>()
             .FirstAsync(p => p.UserId == user.Id && p.AgreementId == holidayAct.Id);
@@ -267,7 +267,7 @@ public async Task AccrueMonth_InactiveEmployeeOrFutureContract_DoesNotAccrue()
         await processor.AccrueToDateAsync(user.Id, new DateOnly(2026, 9, 30));
 
         var holidayAct = await db.GetTable<VacationAgreement>()
-            .FirstAsync(a => a.Title == "The holiday Act");
+            .FirstAsync(a => a.Title == "The Holiday Act");
         var period = await db.GetTable<HolidayPeriod>()
             .FirstAsync(p => p.UserId == user.Id && p.AgreementId == holidayAct.Id);
         var entry = await db.GetTable<HolidayLedgerEntry>()
@@ -275,5 +275,35 @@ public async Task AccrueMonth_InactiveEmployeeOrFutureContract_DoesNotAccrue()
 
         // Total must be 7.77 + 4.12 = 11.89h, not combined 57h/wk schedule (23.71h)
         Assert.Equal(11.89m, entry.Hours);
+    }
+
+    [Fact]
+    public async Task AccrueToDate_MidMonth_DoesNotAccrueInProgressMonth()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();
+        var processor = scope.ServiceProvider.GetRequiredService<IHolidayAccrualProcessor>();
+
+        var user = await CreateTestEmployeeAsync(db);
+        await CreateContractWithSchedulesAsync(db, user.Id, new DateOnly(2026, 9, 1), null, dailyHours: 7.4m);
+
+        // Mid-September: September is not complete yet -> 0 entries created
+        int midMonthCreated = await processor.AccrueToDateAsync(user.Id, new DateOnly(2026, 9, 15));
+        Assert.Equal(0, midMonthCreated);
+
+        // Start of October: September is now complete, October is not -> only September accrued
+        int octFirstCreated = await processor.AccrueToDateAsync(user.Id, new DateOnly(2026, 10, 1));
+        Assert.True(octFirstCreated >= 1);
+
+        var accruedMonths = await (
+            from l in db.GetTable<HolidayLedgerEntry>()
+            join p in db.GetTable<HolidayPeriod>() on l.HolidayPeriodId equals p.Id
+            where p.UserId == user.Id
+            select new { l.Year, l.Month }
+        ).Distinct().ToListAsync();
+
+        Assert.Single(accruedMonths);
+        Assert.Equal(2026, accruedMonths[0].Year);
+        Assert.Equal(9, accruedMonths[0].Month);
     }
 }

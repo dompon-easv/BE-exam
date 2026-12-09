@@ -6,7 +6,19 @@ interface HolidayCardProps {
     type: string;
     expiration: string;
     hoursAvailable: number;
-    equivalentDays: string;
+    totalAccruedHours?: number;
+    transferredHours?: number;
+    usedHours?: number;
+}
+
+function formatHours(value: number): string {
+    const rounded = Math.round(value * 100) / 100;
+    return `${rounded}h`;
+}
+
+function formatSignedHours(value: number): string {
+    const rounded = Math.round(value * 100) / 100;
+    return rounded > 0 ? `+${rounded}h` : `${rounded}h`;
 }
 
 export function HolidayCard({
@@ -15,8 +27,12 @@ export function HolidayCard({
                                 type,
                                 expiration,
                                 hoursAvailable,
-                                equivalentDays,
+                                totalAccruedHours,
+                                transferredHours = 0,
+                                usedHours,
                             }: HolidayCardProps) {
+    const hasBreakdown =
+        totalAccruedHours !== undefined && usedHours !== undefined;
     return (
         <article className="holiday-card">
             <header className="holiday-card-header">
@@ -33,6 +49,8 @@ export function HolidayCard({
                         <span className="metric-value">{type}</span>
                     </div>
                 </div>
+                
+                
 
                 {/* Expiration */}
                 <div className="metric-row">
@@ -42,6 +60,24 @@ export function HolidayCard({
                         <span className="metric-value">{expiration}</span>
                     </div>
                 </div>
+
+                {/* Transferred Hours (shown when a transfer exists on this period) */}
+                {transferredHours !== 0 && (
+                    <div className="metric-row">
+                        <i className="card-icon icon-transfer" aria-hidden="true" />
+                        <div className="metric-details">
+                            <span className="metric-label">TRANSFERRED</span>
+                            <span
+                                className="metric-value"
+                                style={{
+                                    color: transferredHours > 0 ? '#15803d' : '#b45309',
+                                }}
+                            >
+                                {formatSignedHours(transferredHours)}
+                            </span>
+                        </div>
+                    </div>
+                )}
 
                 {/* Hours Available */}
                 <div className="metric-row">

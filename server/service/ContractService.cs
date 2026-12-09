@@ -5,6 +5,7 @@ using LinqToDB;
 using LinqToDB.Async;
 using LinqToDB.Data;
 using service.DTOs;
+using service.interfaces;
 
 namespace service;
 
@@ -17,7 +18,9 @@ public interface IContractService
     decimal CountWorkHours(decimal fte);
 }
 
-public class ContractService(AppDataConnection db) : IContractService
+public class ContractService(AppDataConnection db,
+    IHolidayBalanceService balanceService,
+    IHolidayCalculator calculator) : IContractService
 {
     private static readonly decimal _legalFte = 37.0m; //? m
     
@@ -81,9 +84,15 @@ public class ContractService(AppDataConnection db) : IContractService
             Hours = s.Hours
         }).ToList();
         
+        // Run accrual catch-up and compute ScheduleAdjustment rows BEFORE opening a transaction,                                                                             
+        // because AccrueToDateAsync opens its own transaction (both Npgsql/PostgreSQL and SQLite forbid nested transactions)                                                 
+        var adjustments = await BuildScheduleAdjustmentsAsync(dto);     
+        
         await using var transaction = await db.BeginTransactionAsync();
         await db.InsertAsync(contract);
         await db.BulkCopyAsync(schedules);
+        foreach (var adjustment in adjustments)
+            await db.InsertAsync(adjustment);
         await transaction.CommitAsync();
 
         return new ContractResponseDto(
@@ -98,6 +107,46 @@ public class ContractService(AppDataConnection db) : IContractService
                 s.Weekday,
                 s.Hours)
             ).ToList());
+    }
+
+    private async Task<List<HolidayLedgerEntry>> BuildScheduleAdjustmentsAsync(CreateContractDto dto)
+    {
+        var previousContract = await db.Contracts
+            .Where(c => c.UserId == dto.UserId && c.ValidFrom <= dto.ValidFrom)
+            .OrderByDescending(c => c.ValidFrom)
+            .FirstOrDefaultAsync();
+
+        if (previousContract == null || previousContract.Fte == dto.Fte)                                                                                                      
+            return []; 
+
+        decimal oldWeeklyHours = CountWorkHours(previousContract.Fte);                                                                                                        
+        decimal newWeeklyHours = CountWorkHours(dto.Fte);  
+        
+        // GetBalanceAsync already runs AccrueToDateAsync and computes AvailableHours per period                                                                              
+        var balance = await balanceService.GetBalanceAsync(dto.UserId);   
+        
+        var adjustments = new List<HolidayLedgerEntry>();
+        foreach (var period in balance.Periods.Where(p => p.UsageEnd >= dto.ValidFrom))
+        {
+            decimal delta = calculator.CalculateScheduleConversionDelta(                                                                                               
+                period.AvailableHours, oldWeeklyHours, newWeeklyHours);
+
+            if (delta != 0m)
+            {
+                adjustments.Add(new HolidayLedgerEntry
+                {
+                    Id = Guid.NewGuid(),
+                    HolidayPeriodId = period.PeriodId,
+                    EntryType = HolidayLedgerEntryType.ScheduleAdjustment,
+                    Year = dto.ValidFrom.Year,
+                    Month = dto.ValidFrom.Month,
+                    Hours = delta,
+                    CreatedAt = DateTime.UtcNow
+                });
+            }         
+        }
+
+        return adjustments;
     }
 
     public async Task<bool> DeleteContractAsync(Guid id)

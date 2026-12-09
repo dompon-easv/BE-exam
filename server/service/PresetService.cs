@@ -64,7 +64,7 @@ public class PresetService(AppDataConnection db, HttpClient httpClient) : IPrese
 
     public async Task<VacationAgreementResponseDto> CreateAgreementAsync(CreateVacationAgreementDto dto)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         if (dto.ValidFrom < today)
             throw new InvalidOperationException("ValidFrom date cannot be in the past.");
 
@@ -131,7 +131,7 @@ public class PresetService(AppDataConnection db, HttpClient httpClient) : IPrese
 
     public async Task<bool> UpdateAgreementAsync(Guid id, UpdateVacationAgreementDto dto)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         if (dto.ValidFrom < today)
             throw new InvalidOperationException("ValidFrom date cannot be in the past.");
 
@@ -236,7 +236,7 @@ public class PresetService(AppDataConnection db, HttpClient httpClient) : IPrese
 
     public async Task<bool> DeleteAgreementAsync(Guid id)
     {
-        var today = DateOnly.FromDateTime(DateTime.Today);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
         var agreement = await db.VacationAgreements.FirstOrDefaultAsync(a => a.Id == id);
         if (agreement == null) throw new KeyNotFoundException("Vacation Agreement not found");

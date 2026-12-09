@@ -27,4 +27,7 @@ public class User
 
     [Column(columnName: "is_active"), NotNull]
     public bool IsActive { get; set; } = true;
+
+    [Column(columnName: "must_change_password"), NotNull]
+    public bool MustChangePassword { get; set; } = false;
 }

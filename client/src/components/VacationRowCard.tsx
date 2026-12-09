@@ -8,8 +8,8 @@ export interface VacationItemDto {
     dateDetail: string;
     durationDays: number;
     hours: number;
-    amount: string;
-    status: 'completed' | 'upcoming' | 'pending';
+    amount?: string;
+    status: 'completed' | 'upcoming' | 'pending' | 'rejected';
     statusLabel: string;
 }
 
@@ -26,6 +26,8 @@ export function VacationRowCard({ item }: VacationRowCardProps) {
                 return 'dot-upcoming';
             case 'pending':
                 return 'dot-pending';
+            case 'rejected':
+                return 'dot-rejected';
             default:
                 return '';
         }
@@ -55,10 +57,7 @@ export function VacationRowCard({ item }: VacationRowCardProps) {
                     <span className="metric-label">HOURS</span>
                     <span className="metric-value">{item.hours} hrs</span>
                 </div>
-                <div className="metric-cell">
-                    <span className="metric-label">COMPENSATION</span>
-                    <span className="metric-value">{item.amount}</span>
-                </div>
+                
             </div>
 
             {/* 4. Status Indicator */}

@@ -60,6 +60,9 @@ builder.Services.AddScoped<IContractService, ContractService>();
 builder.Services.AddScoped<IHolidayAccrualService, HolidayAccrualService>();
 builder.Services.AddScoped<IHolidayAccrualProcessor, HolidayAccrualProcessor>();
 builder.Services.AddScoped<IHolidayBalanceService, HolidayBalanceService>();
+builder.Services.AddScoped<IHolidayCalculator, HolidayCalculator>();
+builder.Services.AddScoped<IHolidayRequestService, HolidayRequestService>();
+builder.Services.AddScoped<IHolidayTransferService, HolidayTransferService>();
 builder.Services.AddControllers();
 
 // Configure JSON serializer to emit string enum values instead of numbers   
@@ -112,7 +115,9 @@ using (var scope = app.Services.CreateScope())
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
         //db.CreateTable<User>(tableOptions: TableOptions.CreateIfNotExists);
         //I've moved this line to the seeder
-        await DatabaseSeeder.SeedAsync(db, hasher);
+        // Seed hardcoded demo accounts only in Development and IntegrationTests; Production requires configured secrets                                                      
+        bool seedDemoData = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("IntegrationTests");                                                             
+        await DatabaseSeeder.SeedAsync(db, hasher, app.Configuration, seedDemoData); 
 }
 
 app.MapControllers();

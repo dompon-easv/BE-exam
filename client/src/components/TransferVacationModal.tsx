@@ -5,47 +5,98 @@ export interface VacationPeriodOption {
     id: string;
     periodRange: string;
     hoursAvailable: number;
+    type?: string;
 }
 
 interface TransferVacationModalProps {
     isOpen: boolean;
     periods: VacationPeriodOption[];
+    fte?: number;
     onClose: () => void;
-    onTransfer: (data: { fromId: string; toId: string; hours: number }) => void;
+    onTransfer: (data: { fromId: string; toId: string; hours: number }) => Promise<void> | void;
 }
 
 export function TransferVacationModal({
                                           isOpen,
                                           periods,
+                                          fte = 1.0,
                                           onClose,
                                           onTransfer,
                                       }: TransferVacationModalProps) {
     const [fromId, setFromId] = useState<string>('');
     const [toId, setToId] = useState<string>('');
-    const [hours, setHours] = useState<number>(1);
+    const [hoursInput, setHoursInput] = useState<string>('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const legalMaxHours = Math.round(fte * 37 * 100) / 100;
 
     useEffect(() => {
-        if (isOpen && periods.length >= 2) {
-            setFromId(periods[0].id);
-            setToId(periods[1].id);
-            setHours(1);
-        }
-    }, [isOpen, periods]);
+        const defaultFrom = periods[0];
+        if (!isOpen || !defaultFrom) return;
+
+        const matchingTo = periods.find(
+            (p) => p.id !== defaultFrom.id && (!defaultFrom.type || p.type === defaultFrom.type)
+        ) ?? periods.find((p) => p.id !== defaultFrom.id);
+
+        setFromId(defaultFrom.id);
+        setToId(matchingTo?.id ?? '');
+
+        const initialHours = Math.min(defaultFrom.hoursAvailable, legalMaxHours);
+        setHoursInput(initialHours > 0 ? String(Math.round(initialHours * 100) / 100) : '');
+    }, [isOpen, periods, legalMaxHours]);
 
     if (!isOpen) return null;
 
     const selectedFrom = periods.find((p) => p.id === fromId);
-    const maxAvailable = selectedFrom ? selectedFrom.hoursAvailable : 1;
+    const availableInSource = selectedFrom?.hoursAvailable ?? 0;
+    const maxTransferable = Math.round(Math.min(availableInSource, legalMaxHours) * 100) / 100;
+    const exceedsOneWeekRemaining = availableInSource > legalMaxHours;
 
-    const handleSubmit = (e: React.FormEvent) => {
+    const parsedHours = Number(hoursInput);
+    const isValidHours =
+        hoursInput.trim() !== '' &&
+        !Number.isNaN(parsedHours) &&
+        parsedHours > 0 &&
+        parsedHours <= maxTransferable;
+
+    const handleSelectFrom = (period: VacationPeriodOption) => {
+        setFromId(period.id);
+
+        const currentTo = periods.find((p) => p.id === toId);
+        const isCurrentToInvalid =
+            !currentTo ||
+            currentTo.id === period.id ||
+            (period.type && currentTo.type && currentTo.type !== period.type);
+
+        if (isCurrentToInvalid) {
+            const alternative =
+                periods.find((p) => p.id !== period.id && (!period.type || p.type === period.type)) ??
+                periods.find((p) => p.id !== period.id);
+            setToId(alternative?.id ?? '');
+        }
+
+        const suggested = Math.min(period.hoursAvailable, legalMaxHours);
+        setHoursInput(suggested > 0 ? String(Math.round(suggested * 100) / 100) : '');
+    };
+
+    const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        if (!fromId || !toId || fromId === toId || hours <= 0) return;
-        onTransfer({ fromId, toId, hours });
-        onClose();
+        if (!fromId || !toId || fromId === toId || !isValidHours || isSubmitting) return;
+
+        try {
+            setIsSubmitting(true);
+            await onTransfer({ fromId, toId, hours: parsedHours });
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
-        <div className="transfer-modal-backdrop" onClick={onClose} role="presentation">
+        <div
+            className="transfer-modal-backdrop"
+            onClick={isSubmitting ? undefined : onClose}
+            role="presentation"
+        >
             <div
                 className="transfer-modal-card"
                 onClick={(e) => e.stopPropagation()}
@@ -57,6 +108,7 @@ export function TransferVacationModal({
                     type="button"
                     className="transfer-close-btn"
                     onClick={onClose}
+                    disabled={isSubmitting}
                     aria-label="Close dialog"
                 >
                     ✕
@@ -94,21 +146,17 @@ export function TransferVacationModal({
                                                 name="transfer-from"
                                                 value={period.id}
                                                 checked={isSelected}
-                                                onChange={() => {
-                                                    setFromId(period.id);
-                                                    if (toId === period.id) {
-                                                        const alternative = periods.find((p) => p.id !== period.id);
-                                                        if (alternative) setToId(alternative.id);
-                                                    }
-                                                }}
+                                                disabled={isSubmitting}
+                                                onChange={() => handleSelectFrom(period)}
                                                 className="transfer-radio-input"
                                             />
                                             <span className="custom-radio-mark" />
                                             <div className="option-text-group">
                                                 <span className="option-period-range">{period.periodRange}</span>
                                                 <span className="option-hours-count">
-                          {period.hoursAvailable} hours available
-                        </span>
+                                                    {period.type ? `${period.type} · ` : ''}
+                                                    {Math.round(period.hoursAvailable * 100) / 100} hours available
+                                                </span>
                                             </div>
                                         </label>
                                     );
@@ -122,7 +170,9 @@ export function TransferVacationModal({
                             <div className="transfer-options-list">
                                 {periods.map((period) => {
                                     const isSelected = toId === period.id;
-                                    const isDisabled = fromId === period.id;
+                                    const isDifferentAgreement =
+                                        Boolean(selectedFrom?.type && period.type && selectedFrom.type !== period.type);
+                                    const isDisabled = fromId === period.id || isDifferentAgreement || isSubmitting;
 
                                     return (
                                         <label
@@ -144,8 +194,9 @@ export function TransferVacationModal({
                                             <div className="option-text-group">
                                                 <span className="option-period-range">{period.periodRange}</span>
                                                 <span className="option-hours-count">
-                          {period.hoursAvailable} hours available
-                        </span>
+                                                    {period.type ? `${period.type} · ` : ''}
+                                                    {Math.round(period.hoursAvailable * 100) / 100} hours available
+                                                </span>
                                             </div>
                                         </label>
                                     );
@@ -157,32 +208,47 @@ export function TransferVacationModal({
                     {/* Number of Hours Input */}
                     <div className="transfer-number-group">
                         <label htmlFor="transfer-hours-input" className="transfer-column-label">
-                            NUMBER OF HOURS
+                            NUMBER OF HOURS (MAX {maxTransferable}H)
                         </label>
                         <input
                             id="transfer-hours-input"
                             type="number"
-                            min={1}
-                            max={maxAvailable}
-                            value={hours}
-                            onChange={(e) => setHours(Math.max(1, Number(e.target.value)))}
+                            step="0.01"
+                            min={0.01}
+                            max={maxTransferable > 0 ? maxTransferable : undefined}
+                            value={hoursInput}
+                            disabled={isSubmitting || maxTransferable <= 0}
+                            onChange={(e) => setHoursInput(e.target.value)}
                             className="transfer-number-input"
                             required
                         />
+                        <span style={{ fontSize: '0.8rem', opacity: 0.75, marginTop: '4px', display: 'block' }}>
+                            5-day statutory limit at {fte} FTE: {legalMaxHours}h.
+                        </span>
+                        {exceedsOneWeekRemaining && (
+                            <span style={{ fontSize: '0.8rem', color: '#b45309', marginTop: '4px', display: 'block' }}>
+                                Note: More than {legalMaxHours}h remains unspent in this period. Under § 21, the first 4 weeks must be taken before transferring.
+                            </span>
+                        )}
                     </div>
 
                     {/* Footer Buttons */}
                     <div className="transfer-modal-actions">
-                        <button type="button" className="btn-transfer-cancel" onClick={onClose}>
+                        <button
+                            type="button"
+                            className="btn-transfer-cancel"
+                            onClick={onClose}
+                            disabled={isSubmitting}
+                        >
                             CANCEL
                         </button>
                         <button
                             type="submit"
                             className="btn-transfer-submit"
-                            disabled={!fromId || !toId || fromId === toId}
+                            disabled={!fromId || !toId || fromId === toId || !isValidHours || isSubmitting}
                         >
                             <span>✓</span>
-                            <span>TRANSFER HOURS</span>
+                            <span>{isSubmitting ? 'TRANSFERRING...' : 'TRANSFER HOURS'}</span>
                         </button>
                     </div>
                 </form>

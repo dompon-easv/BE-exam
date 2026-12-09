@@ -45,7 +45,8 @@ public class UserService(AppDataConnection db, IPasswordHasher hasher)
             Email = normalisedEmail,
             PasswordHash = hashedPassword,
             Role = dto.Role,
-            IsActive = true
+            IsActive = true,
+            MustChangePassword = true
         };
 
         await db.InsertAsync(user);
@@ -129,6 +130,28 @@ public class UserService(AppDataConnection db, IPasswordHasher hasher)
         }
 
         return normalisedEmail;
+    }
+
+    public async Task ResetPasswordAsync(Guid id, ResetPasswordRequestDto dto)
+    {
+        //enforce minimum length on the admin-issued temporary password
+        if (string.IsNullOrWhiteSpace(dto.TemporaryPassword) || dto.TemporaryPassword.Length < 8)
+        {
+            throw new ValidationException("Tempory password must be at least 8 characters long");
+        }
+        
+        //confirm the target user exists before modifying credentials
+        _ = await db.Users.FirstOrDefaultAsync(u => u.Id == id)
+            ?? throw new KeyNotFoundException("User not found");
+        
+        //store new Argon2Id hash and force password change on the user's next login
+        string tempHash = hasher.HashAndSaltPassword(dto.TemporaryPassword);
+
+        await db.Users
+            .Where(u => u.Id == id)
+            .Set(u => u.PasswordHash, tempHash)
+            .Set(u => u.MustChangePassword, true)
+            .UpdateAsync();
     }
     
     
