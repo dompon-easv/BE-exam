@@ -16,7 +16,8 @@ using service.Security;
 
 namespace integrationTests;
 
-public class HolidayControllerIntegrationTests(CustomWebApplicationFactory factory) :IClassFixture<CustomWebApplicationFactory>
+public class HolidayControllerIntegrationTests(CustomWebApplicationFactory factory)
+    : IClassFixture<CustomWebApplicationFactory>
 
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -24,7 +25,7 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
         //JSON string enums from Program.cs matches (Role)
         Converters = { new JsonStringEnumConverter() }
     };
-    
+
     private async Task<string> LoginAsAsync(HttpClient client, string email, string password = "Test1234")
     {
         //call the real login endpoint inside the in-memory test web server
@@ -42,7 +43,7 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
         using var client = factory.CreateClient();
 
         var response = await client.GetAsync("api/Holiday/balance");
-        
+
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
@@ -58,14 +59,14 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
 
         var colleague = await db.GetTable<User>()
             .FirstAsync(u => u.Email == "mikkel.hansen@businessesbjerg.dk");
-        
+
         //read own balance
         var ownResponse = await client.GetAsync("/api/Holiday/balance");
         Assert.Equal(HttpStatusCode.OK, ownResponse.StatusCode);
 
         var ownBalance = await ownResponse.Content.ReadFromJsonAsync<HolidayBalanceResponseDto>(JsonOptions);
         Assert.NotNull(ownBalance);
-        
+
         //reading another colleague balance
         var colleagueResponse = await client.GetAsync($"/api/Holiday/balance?userId={colleague.Id}");
         Assert.Equal(HttpStatusCode.Forbidden, colleagueResponse.StatusCode);
@@ -111,14 +112,14 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
                 Hours = 7.4m
             });
         }
-        
+
         //login as an accountant
         var token = await LoginAsAsync(client, "accountant@businessesbjerg.dk");
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        
+
         //act - triggers AccrueDataAsync via HolidayBalanceService and returns period balances
         var response = await client.GetAsync($"api/Holiday/balance?userId={employee.Id}");
-        
+
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         var body = await response.Content.ReadFromJsonAsync<HolidayBalanceResponseDto>(JsonOptions);
@@ -146,7 +147,7 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
             IsActive = true
         };
         await db.InsertAsync(employee);
-        
+
         //give the employee a full-time contract starting Jan 1, 2026( to cover both Holiday Act and Week 6)
         var contract = new Contract()
         {
@@ -157,7 +158,7 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
             ValidTo = null
         };
         await db.InsertAsync(contract);
-        
+
         //standard full-time schedule : 7.5h Mon-Thu , 7.0h Fri = 37h total
         for (int day = 1; day <= 5; day++)
         {
@@ -169,7 +170,7 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
                 Hours = day == 5 ? 7.0m : 7.5m
             });
         }
-        
+
         //accrue to Oct 31, 2026 to check both Holiday Act and Week 6 periods with exact balance
         await processor.AccrueToDateAsync(employee.Id, new DateOnly(2026, 10, 31));
 
@@ -177,7 +178,7 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
             .FirstAsync(a => a.Title == "The Holiday Act");
         var week6 = await db.GetTable<VacationAgreement>()
             .FirstAsync(a => a.Title == "6th Week (Feriefridage)");
-        
+
         //load both concrete HolidayPeriod buckets so test can target Week 1-5 vs Week 6 explicitly
         var holidayActPeriod = await db.GetTable<HolidayPeriod>()
             .FirstAsync(p => p.UserId == employee.Id
@@ -202,11 +203,11 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
 
         var (employee, holidayActPeriod, _) =
             await CreateEmployeeWithAccruedPeriodsAsync(db, hasher, processor);
-        
+
         //auth as the employee so callerId come from JWT NameIdentifier claim
         var token = await LoginAsAsync(client, employee.Email);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        
+
         //thu Oct 8 (7.5h) + fri oct 9 (7.0j) = 14.50h against Week 1-5 account
         var dto = new CreateHolidayRequestDto(
             BalanceId: holidayActPeriod.Id,
@@ -214,7 +215,7 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
             EndDate: new DateOnly(2026, 10, 9));
 
         var response = await client.PostAsJsonAsync("/api/Holiday/requests", dto);
-        
+
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
         var created = await response.Content.ReadFromJsonAsync<HolidayRequestResponseDto>(JsonOptions);
@@ -229,91 +230,160 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
     [Fact]
     public async Task CreateRequest_Week6_DeductsFromWeek6PeriodSeparately()
     {
-        using var client = factory.CreateClient();                                                                                                                            
-        using var scope = factory.Services.CreateScope();                                                                                                                     
-        var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();                                                                                               
-        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();                                                                                             
-        var processor = scope.ServiceProvider.GetRequiredService<IHolidayAccrualProcessor>();    
-        
-        var (employee, _, week6Period) =                                                                                                                                      
-            await CreateEmployeeWithAccruedPeriodsAsync(db, hasher, processor);   
-        
-        var token = await LoginAsAsync(client, employee.Email);                                                                                                               
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token); 
-        
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+        var processor = scope.ServiceProvider.GetRequiredService<IHolidayAccrualProcessor>();
+
+        var (employee, _, week6Period) =
+            await CreateEmployeeWithAccruedPeriodsAsync(db, hasher, processor);
+
+        var token = await LoginAsAsync(client, employee.Email);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
         // Book Thu Oct 15 (7.5h) + Fri Oct 16 (7.0h) = 14.50h explicitly from the Week 6 account.                                                                            
-            var dto = new CreateHolidayRequestDto(                                                                                                                                
-                BalanceId: week6Period.Id,                                                                                                                                        
-                StartDate: new DateOnly(2026, 10, 15),                                                                                                                            
-                EndDate: new DateOnly(2026, 10, 16));                                                                                                                             
-                                                                                                                                                                                  
-            var response = await client.PostAsJsonAsync("/api/Holiday/requests", dto);                                                                                            
-                                                                                                                                                                                  
-            Assert.Equal(HttpStatusCode.Created, response.StatusCode);                                                                                                            
-                                                                                                                                                                                  
-            var created = await response.Content.ReadFromJsonAsync<HolidayRequestResponseDto>(JsonOptions);                                                                       
-            Assert.NotNull(created);                                                                                                                                              
-            Assert.Equal(week6Period.Id, created.BalanceId);                                                                                                                      
-            Assert.Equal(14.50m, created.HoursDeducted);                                                                                                                          
-            Assert.Equal(HolidayRequestStatus.Pending, created.Status);     
+        var dto = new CreateHolidayRequestDto(
+            BalanceId: week6Period.Id,
+            StartDate: new DateOnly(2026, 10, 15),
+            EndDate: new DateOnly(2026, 10, 16));
+
+        var response = await client.PostAsJsonAsync("/api/Holiday/requests", dto);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var created = await response.Content.ReadFromJsonAsync<HolidayRequestResponseDto>(JsonOptions);
+        Assert.NotNull(created);
+        Assert.Equal(week6Period.Id, created.BalanceId);
+        Assert.Equal(14.50m, created.HoursDeducted);
+        Assert.Equal(HolidayRequestStatus.Pending, created.Status);
     }
 
     [Fact]
     public async Task CreateRequest_InsufficientBalance_ReturnsBadRequest()
     {
-        using var client = factory.CreateClient();                                                                                                                            
-        using var scope = factory.Services.CreateScope();                                                                                                                     
-        var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();                                                                                               
-        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();                                                                                             
-        var processor = scope.ServiceProvider.GetRequiredService<IHolidayAccrualProcessor>();                                                                                 
-                                                                                                                                                                                  
-        var (employee, holidayActPeriod, _) =                                                                                                                                 
-            await CreateEmployeeWithAccruedPeriodsAsync(db, hasher, processor);                                                                                               
-                                                                                                                                                                                  
-        var token = await LoginAsAsync(client, employee.Email);                                                                                                               
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);  
-        
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+        var processor = scope.ServiceProvider.GetRequiredService<IHolidayAccrualProcessor>();
+
+        var (employee, holidayActPeriod, _) =
+            await CreateEmployeeWithAccruedPeriodsAsync(db, hasher, processor);
+
+        var token = await LoginAsAsync(client, employee.Email);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
         // Request 2 full weeks (74.00h) when only ~30.78h has been accrued; MyExceptionHandler maps this to 400.                                                             
-        var dto = new CreateHolidayRequestDto(                                                                                                                                
-            BalanceId: holidayActPeriod.Id,                                                                                                                                   
-            StartDate: new DateOnly(2026, 10, 5),                                                                                                                             
-            EndDate: new DateOnly(2026, 10, 16));                                                                                                                             
-                                                                                                                                                                                  
-        var response = await client.PostAsJsonAsync("/api/Holiday/requests", dto);                                                                                            
-                                                                                                                                                                                  
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode); 
+        var dto = new CreateHolidayRequestDto(
+            BalanceId: holidayActPeriod.Id,
+            StartDate: new DateOnly(2026, 10, 5),
+            EndDate: new DateOnly(2026, 10, 16));
+
+        var response = await client.PostAsJsonAsync("/api/Holiday/requests", dto);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
     public async Task CreateRequest_OverlappingDates_ReturnsBadRequest()
     {
-        using var client = factory.CreateClient();                                                                                                                            
-            using var scope = factory.Services.CreateScope();                                                                                                                     
-            var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();                                                                                               
-            var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();                                                                                             
-            var processor = scope.ServiceProvider.GetRequiredService<IHolidayAccrualProcessor>();                                                                                 
-                                                                                                                                                                                  
-            var (employee, holidayActPeriod, _) =                                                                                                                                 
-                await CreateEmployeeWithAccruedPeriodsAsync(db, hasher, processor);                                                                                               
-                                                                                                                                                                                  
-            var token = await LoginAsAsync(client, employee.Email);                                                                                                               
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);                                                                          
-                                                                                                                                                                                  
-            // First request succeeds (Thu Oct 8 .. Fri Oct 9).                                                                                                                   
-            var first = new CreateHolidayRequestDto(                                                                                                                              
-                holidayActPeriod.Id,                                                                                                                                              
-                new DateOnly(2026, 10, 8),                                                                                                                                        
-                new DateOnly(2026, 10, 9));                                                                                                                                       
-            var firstResponse = await client.PostAsJsonAsync("/api/Holiday/requests", first);                                                                                     
-            Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);                                                                                                       
-                                                                                                                                                                                  
-            // Second request overlaps Fri Oct 9 -> must be rejected with 400 Bad Request.                                                                                        
-            var overlapping = new CreateHolidayRequestDto(                                                                                                                        
-                holidayActPeriod.Id,                                                                                                                                              
-                new DateOnly(2026, 10, 9),                                                                                                                                        
-                new DateOnly(2026, 10, 12));                                                                                                                                      
-            var secondResponse = await client.PostAsJsonAsync("/api/Holiday/requests", overlapping);                                                                              
-                                                                                                                                                                                  
-            Assert.Equal(HttpStatusCode.BadRequest, secondResponse.StatusCode);    
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+        var processor = scope.ServiceProvider.GetRequiredService<IHolidayAccrualProcessor>();
+
+        var (employee, holidayActPeriod, _) =
+            await CreateEmployeeWithAccruedPeriodsAsync(db, hasher, processor);
+
+        var token = await LoginAsAsync(client, employee.Email);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // First request succeeds (Thu Oct 8 .. Fri Oct 9).                                                                                                                   
+        var first = new CreateHolidayRequestDto(
+            holidayActPeriod.Id,
+            new DateOnly(2026, 10, 8),
+            new DateOnly(2026, 10, 9));
+        var firstResponse = await client.PostAsJsonAsync("/api/Holiday/requests", first);
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+
+        // Second request overlaps Fri Oct 9 -> must be rejected with 400 Bad Request.                                                                                        
+        var overlapping = new CreateHolidayRequestDto(
+            holidayActPeriod.Id,
+            new DateOnly(2026, 10, 9),
+            new DateOnly(2026, 10, 12));
+        var secondResponse = await client.PostAsJsonAsync("/api/Holiday/requests", overlapping);
+
+        Assert.Equal(HttpStatusCode.BadRequest, secondResponse.StatusCode);
+    }
+
+    private async Task<HolidayRequest> SeedPendingRequestAsync(
+        HolidayRequestStatus status = HolidayRequestStatus.Pending)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();
+        var employee = await db.GetTable<User>()
+            .FirstAsync(u => u.Email == "anna.jensen@businessesbjerg.dk");
+
+        var request = new HolidayRequest
+        {
+            Id = Guid.NewGuid(),
+            UserId = employee.Id,
+            BalanceId = Guid.NewGuid(),
+            StartDate = new DateOnly(2026, 10, 8),
+            EndDate = new DateOnly(2026, 10, 9),
+            HoursDeducted = 14.50m,
+            Status = status,
+            CreatedAt = DateTime.UtcNow
+        };
+        await db.InsertAsync(request);
+        return request;
+    }
+
+    [Fact]
+    public async Task ApproveRequest_AsAccountant_SetsStatusToApproved()
+    {
+        using var client = factory.CreateClient();
+        var request = await SeedPendingRequestAsync();
+
+        var token = await LoginAsAsync(client, "accountant@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await client.PatchAsync($"/api/Holiday/requests/{request.Id}/approve", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<HolidayRequestResponseDto>(JsonOptions);
+        Assert.Equal(HolidayRequestStatus.Approved, result!.Status);
+    }
+
+    [Fact]
+    public async Task RejectRequest_AsAccountant_SetsStatusToRejected()
+    {
+        using var client = factory.CreateClient();
+        var request = await SeedPendingRequestAsync();
+
+        var token = await LoginAsAsync(client, "accountant@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await client.PatchAsync($"/api/Holiday/requests/{request.Id}/reject", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<HolidayRequestResponseDto>(JsonOptions);
+        Assert.Equal(HolidayRequestStatus.Rejected, result!.Status);
+
+    }
+
+    [Fact]
+    public async Task ApproveRequest_AsEmployee_ReturnsForbidden()
+    {
+        using var client = factory.CreateClient();
+        var request = await SeedPendingRequestAsync();
+
+        var token = await LoginAsAsync(client, "anna.jensen@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await client.PatchAsync($"/api/Holiday/requests/{request.Id}/approve", null);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 }

@@ -48,5 +48,34 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
         var created = await requestService.CreateRequestAsync(callerId, dto, ct);
         return StatusCode(StatusCodes.Status201Created, created);
     }
+    
+    [HttpPatch("requests/{id:guid}/approve")]
+    [Authorize(Roles = nameof(Role.Accountant))]
+    public async Task<ActionResult<HolidayRequestResponseDto>> ApproveRequest(
+        Guid id,
+        CancellationToken ct)
+
+    {
+        var rawClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(rawClaim, out var reviewerId))
+            return Unauthorized();
+        
+        var updated = await requestService.ReviewRequestAsync(id,reviewerId,approve: true, ct);
+        return Ok(updated);
+    }
+
+    [HttpPatch("requests/{id:guid}/reject")]
+    [Authorize(Roles = nameof(Role.Accountant))]
+    public async Task<ActionResult<HolidayRequestResponseDto>> RejectRequest(
+        Guid id,
+        CancellationToken ct)
+    {
+        var rawClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(rawClaim, out var reviewerId))
+            return Unauthorized();
+
+        var updated = await requestService.ReviewRequestAsync(id, reviewerId, approve: false, ct);
+        return Ok(updated);
+    }
 
 }

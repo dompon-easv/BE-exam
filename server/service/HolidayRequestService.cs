@@ -135,5 +135,41 @@ public class HolidayRequestService(
             request.CreatedAt);
 
     }
-    
+
+    public async Task<HolidayRequestResponseDto> ReviewRequestAsync(Guid requestId, Guid reviewerId, bool approve, CancellationToken ct = default)
+    {
+        //load the request; MyExceptionHandler maps KeyNoyFoundException to 404 Not Found
+        var request = await db.GetTable<HolidayRequest>()
+                          .FirstOrDefaultAsync(r => r.Id == requestId, ct)
+                      ?? throw new KeyNotFoundException("Holiday request was not found");
+        
+        //only pending requests can be approved or rejected (400 Bad Request)
+        if (request.Status != HolidayRequestStatus.Pending)
+            throw new InvalidOperationException("Only pending holiday requests can be reviewed");
+
+        var newStatus = approve ? HolidayRequestStatus.Approved : HolidayRequestStatus.Rejected;
+        var reviewedAt = DateTime.UtcNow;
+
+        int affected = await db.GetTable<HolidayRequest>()
+            .Where(r => r.Id == requestId && r.Status == HolidayRequestStatus.Pending)
+            .Set(r => r.Status, newStatus)
+            .Set(r => r.ReviewedById, reviewerId)
+            .Set(r => r.ReviewedAt, reviewedAt)
+            .UpdateAsync(ct);
+
+        if (affected == 0)
+            throw new InvalidOperationException("Holiday request was already reviewed");
+        return new HolidayRequestResponseDto(
+            requestId,
+            request.UserId,
+            request.BalanceId,
+            request.StartDate,
+            request.EndDate,
+            request.HoursDeducted,
+            request.IsMainHoliday,
+            newStatus,
+            request.CreatedAt,
+            reviewerId,
+            reviewedAt);
+    }
 }

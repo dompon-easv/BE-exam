@@ -17,4 +17,6 @@ public record CreateHolidayRequestDto(
         decimal HoursDeducted,                                                                                                                                                    
         bool IsMainHoliday, 
         HolidayRequestStatus Status,                                                                                                                                              
-        DateTime CreatedAt );
+        DateTime CreatedAt,
+        Guid? ReviewedById = null,
+        DateTime? ReviewedAt = null);

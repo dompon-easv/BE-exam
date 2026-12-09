@@ -8,4 +8,11 @@ public interface IHolidayRequestService
         Guid userId,
         CreateHolidayRequestDto dto,
         CancellationToken ct = default);
+
+    Task<HolidayRequestResponseDto> ReviewRequestAsync(
+        Guid requestId,
+        Guid reviewerId,
+        bool approve,
+        CancellationToken ct = default
+    );
 }
