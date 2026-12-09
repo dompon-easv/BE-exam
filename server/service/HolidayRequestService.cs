@@ -172,4 +172,30 @@ public class HolidayRequestService(
             reviewerId,
             reviewedAt);
     }
+    
+    public async Task<List<HolidayRequestResponseDto>> GetRequestsAsync(
+        Guid? userId,
+        CancellationToken ct = default)
+    {
+        var query = db.GetTable<HolidayRequest>().AsQueryable();
+
+        if (userId.HasValue)
+            query = query.Where(r => r.UserId == userId.Value);
+
+        return await query
+            .OrderByDescending(r => r.CreatedAt)
+            .Select(r => new HolidayRequestResponseDto(
+                r.Id,
+                r.UserId,
+                r.BalanceId,
+                r.StartDate,
+                r.EndDate,
+                r.HoursDeducted,
+                r.IsMainHoliday,
+                r.Status,
+                r.CreatedAt,
+                r.ReviewedById,
+                r.ReviewedAt))
+            .ToListAsync(ct);
+    }
 }

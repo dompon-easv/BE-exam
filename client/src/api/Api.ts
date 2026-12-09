@@ -757,6 +757,30 @@ export class Api<
      * No description
      *
      * @tags Holiday
+     * @name HolidayGetRequests
+     * @request GET:/api/Holiday/requests
+     * @secure
+     */
+    holidayGetRequests: (
+      query?: {
+        /** @format guid */
+        userId?: string | null;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<HolidayRequestResponseDto[], any>({
+        path: `/api/Holiday/requests`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Holiday
      * @name HolidayApproveRequest
      * @request PATCH:/api/Holiday/requests/{id}/approve
      * @secure

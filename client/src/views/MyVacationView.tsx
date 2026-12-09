@@ -1,60 +1,143 @@
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { VacationRowCard, type VacationItemDto } from '../components/VacationRowCard';
+import { MyApi, showApiError } from '../api/client';
 import '../css/view.css';
 
-const HARDCODED_VACATIONS: VacationItemDto[] = [
-    {
-        id: 'vac-1',
-        monthShort: 'AUG',
-        daySpan: '11–15',
-        title: 'Summer holiday with family',
-        dateDetail: 'Monday, 11 Aug 2025 – Friday, 15 Aug 2025',
-        durationDays: 5,
-        hours: 37,
-        amount: 'DKK 5,550.00',
-        status: 'completed',
-        statusLabel: 'Completed',
-    },
-    {
-        id: 'vac-2',
-        monthShort: 'DEC',
-        daySpan: '22–26',
-        title: 'Christmas & New Year break',
-        dateDetail: 'Monday, 22 Dec 2025 – Friday, 26 Dec 2025',
-        durationDays: 5,
-        hours: 37,
-        amount: 'DKK 5,550.00',
-        status: 'completed',
-        statusLabel: 'Completed',
-    },
-    {
-        id: 'vac-3',
-        monthShort: 'MAY',
-        daySpan: '11–15',
-        title: 'Spring getaway',
-        dateDetail: 'Monday, 11 May 2026 – Friday, 15 May 2026',
-        durationDays: 5,
-        hours: 37,
-        amount: 'DKK 5,550.00',
-        status: 'upcoming',
-        statusLabel: 'Upcoming',
-    },
-    {
-        id: 'vac-4',
-        monthShort: 'JUL',
-        daySpan: '20–31',
-        title: 'Main summer vacation',
-        dateDetail: 'Monday, 20 Jul 2026 – Friday, 31 Jul 2026',
-        durationDays: 10,
-        hours: 74,
-        amount: 'DKK 11,100.00',
-        status: 'pending',
-        statusLabel: 'Pending Approval',
-    },
-];
+function parseDateOnly(dateStr?: string): Date | null {
+    if (!dateStr) return null;
+    const [year, month, day] = dateStr.split('-').map(Number);
+    if (!year || !month || !day) return null;
+    return new Date(year, month - 1, day);
+}
+
+function formatFullDate(date: Date): string {
+    return date.toLocaleDateString('en-GB', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+    });
+}
+
+function countWeekdays(start: Date, end: Date): number {
+    let count = 0;
+    const cursor = new Date(start);
+    while (cursor <= end) {
+        const day = cursor.getDay();
+        if (day !== 0 && day !== 6) count++;
+        cursor.setDate(cursor.getDate() + 1);
+    }
+    return Math.max(1, count);
+}
+
+function mapStatus(
+    rawStatus: string | number | undefined,
+    endDateStr?: string
+): { status: VacationItemDto['status']; statusLabel: string } {
+    const normalized = String(rawStatus ?? 'Pending');
+    const todayStr = new Date().toISOString().slice(0, 10);
+
+    if (normalized === 'Approved' || normalized === '1') {
+        const isPast = Boolean(endDateStr && endDateStr < todayStr);
+        return isPast
+            ? { status: 'completed', statusLabel: 'Completed' }
+            : { status: 'upcoming', statusLabel: 'Upcoming' };
+    }
+
+    if (normalized === 'Rejected' || normalized === '2') {
+        return { status: 'rejected', statusLabel: 'Rejected' };
+    }
+
+    if (normalized === 'Cancelled' || normalized === '4') {
+        return { status: 'rejected', statusLabel: 'Cancelled' };
+    }
+
+    if (normalized === 'CancellationRequested' || normalized === '3') {
+        return { status: 'pending', statusLabel: 'Cancellation Pending' };
+    }
+
+    return { status: 'pending', statusLabel: 'Pending Approval' };
+}
 
 export function MyVacationsView() {
     const navigate = useNavigate();
+    const [vacations, setVacations] = useState<VacationItemDto[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        async function loadVacations() {
+            try {
+                setLoading(true);
+                const [requestsRes, balanceRes] = await Promise.all([
+                    MyApi.api.holidayGetRequests(),
+                    MyApi.api.holidayGetBalance(),
+                ]);
+
+                const periodTitles = new Map<string, string>();
+                for (const p of balanceRes.data?.periods ?? []) {
+                    if (p.periodId) {
+                        periodTitles.set(p.periodId, p.agreementTitle ?? 'Holiday Request');
+                    }
+                }
+
+                const mapped = (requestsRes.data ?? []).map((req): VacationItemDto => {
+                    const start = parseDateOnly(req.startDate);
+                    const end = parseDateOnly(req.endDate);
+
+                    const monthShort = start
+                        ? start.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
+                        : '---';
+
+                    let daySpan = '';
+                    if (start && end) {
+                        if (start.getTime() === end.getTime()) {
+                            daySpan = `${start.getDate()}`;
+                        } else if (start.getMonth() === end.getMonth()) {
+                            daySpan = `${start.getDate()}–${end.getDate()}`;
+                        } else {
+                            const endMonth = end.toLocaleDateString('en-US', { month: 'short' });
+                            daySpan = `${start.getDate()}–${end.getDate()} ${endMonth}`;
+                        }
+                    }
+
+                    const dateDetail =
+                        start && end
+                            ? `${formatFullDate(start)} – ${formatFullDate(end)}`
+                            : `${req.startDate ?? ''} – ${req.endDate ?? ''}`;
+
+                    const durationDays =
+                        start && end
+                            ? countWeekdays(start, end)
+                            : Math.max(1, Math.round((req.hoursDeducted ?? 0) / 7.4));
+
+                    const { status, statusLabel } = mapStatus(req.status, req.endDate);
+
+                    return {
+                        id: req.id ?? '',
+                        monthShort,
+                        daySpan,
+                        title:
+                            (req.balanceId && periodTitles.get(req.balanceId)) ||
+                            'Holiday Request',
+                        dateDetail,
+                        durationDays,
+                        hours: Math.round((req.hoursDeducted ?? 0) * 100) / 100,
+                        status,
+                        statusLabel,
+                    };
+                });
+
+                setVacations(mapped);
+            } catch (err) {
+                showApiError(err, 'Failed to load your holiday requests.');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        loadVacations();
+    }, []);
 
     return (
         <div className="vacations-page-wrapper">
@@ -87,25 +170,15 @@ export function MyVacationsView() {
                 </div>
 
                 <section className="vacations-list" aria-label="Vacation entries">
-                    {HARDCODED_VACATIONS.map((item) => (
+                    {loading && <p>Loading your holiday requests...</p>}
+                    {!loading && vacations.length === 0 && (
+                        <p>You have not submitted any vacation requests yet.</p>
+                    )}
+                    {vacations.map((item) => (
                         <VacationRowCard key={item.id} item={item} />
                     ))}
                 </section>
-
-                <div className="vacation-note-row">
-                    <i className="icon-clock-note" aria-hidden="true" />
-                    <span>Pending requests will appear as upcoming vacations after supervisor approval.</span>
-                </div>
             </main>
-
-            <button
-                type="button"
-                className="floating-help-btn"
-                onClick={() => alert('Support & Help')}
-                aria-label="Help and support"
-            >
-                ?
-            </button>
         </div>
     );
 }

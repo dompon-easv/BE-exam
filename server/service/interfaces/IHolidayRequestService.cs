@@ -15,4 +15,8 @@ public interface IHolidayRequestService
         bool approve,
         CancellationToken ct = default
     );
+
+    Task<List<HolidayRequestResponseDto>> GetRequestsAsync(
+        Guid? userId,
+        CancellationToken ct = default);
 }

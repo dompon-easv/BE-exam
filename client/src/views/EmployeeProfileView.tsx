@@ -8,7 +8,7 @@ import { UserModal } from '../components/UserModal.tsx';
 import type { UserDto } from '@/components/UserCard.tsx';
 import { TransferVacationModal, type VacationPeriodOption } from '../components/TransferVacationModal';
 import { ContractModal } from '../components/ContractModal';
-import {MyApi, showApiError} from '../api/client';
+import { MyApi, showApiError } from '../api/client';
 import type { ContractResponseDto } from '@/api/Api.ts';
 
 interface PeriodState extends VacationPeriodOption {
@@ -19,16 +19,6 @@ interface PeriodState extends VacationPeriodOption {
     usedHours: number;
     hoursAvailable: number;
 }
-
-const INITIAL_REQUESTS: PendingRequestDto[] = [
-    {
-        id: 'req-1',
-        dates: 'June 3–5, 2026',
-        submittedDate: 'Submitted May 18, 2026',
-        durationDays: 3,
-        hours: 22.5,
-    },
-];
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -44,12 +34,65 @@ function formatPeriodRange(start?: string, end?: string): string {
     if (!start || !end) return '';
     return `${formatMonthYear(start)} – ${formatMonthYear(end)}`;
 }
+
+function parseDateOnly(dateStr?: string): Date | null {
+    if (!dateStr) return null;
+    const [year, month, day] = dateStr.split('-').map(Number);
+    if (!year || !month || !day) return null;
+    return new Date(year, month - 1, day);
+}
+
+function formatRequestDateRange(startStr?: string, endStr?: string): string {
+    const start = parseDateOnly(startStr);
+    const end = parseDateOnly(endStr);
+    if (!start || !end) return `${startStr ?? ''} – ${endStr ?? ''}`;
+
+    const startMonth = start.toLocaleDateString('en-US', { month: 'long' });
+    const endMonth = end.toLocaleDateString('en-US', { month: 'long' });
+
+    if (start.getTime() === end.getTime()) {
+        return `${startMonth} ${start.getDate()}, ${start.getFullYear()}`;
+    }
+    if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
+        return `${startMonth} ${start.getDate()}–${end.getDate()}, ${start.getFullYear()}`;
+    }
+    if (start.getFullYear() === end.getFullYear()) {
+        return `${startMonth} ${start.getDate()} – ${endMonth} ${end.getDate()}, ${start.getFullYear()}`;
+    }
+    return `${startMonth} ${start.getDate()}, ${start.getFullYear()} – ${endMonth} ${end.getDate()}, ${end.getFullYear()}`;
+}
+
+function formatSubmittedDate(createdAt?: string): string {
+    if (!createdAt) return '';
+    const date = new Date(createdAt);
+    if (Number.isNaN(date.getTime())) return '';
+    return `Submitted ${date.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+    })}`;
+}
+
+function countWeekdays(start: Date, end: Date): number {
+    let count = 0;
+    const cursor = new Date(start);
+    while (cursor <= end) {
+        const day = cursor.getDay();
+        if (day !== 0 && day !== 6) count++;
+        cursor.setDate(cursor.getDate() + 1);
+    }
+    return Math.max(1, count);
+}
+
 function mapToCardDto(c: ContractResponseDto): ContractDto {
     const today = new Date().toISOString().slice(0, 10);
 
-    const badgeLabel = (c.validTo && c.validTo < today) ? 'EXPIRED CONTRACT'
-        : (c.validFrom && c.validFrom > today) ? 'FUTURE CONTRACT'
-            : 'CURRENT CONTRACT';
+    const badgeLabel =
+        c.validTo && c.validTo < today
+            ? 'EXPIRED CONTRACT'
+            : c.validFrom && c.validFrom > today
+                ? 'FUTURE CONTRACT'
+                : 'CURRENT CONTRACT';
 
     const schedule: DaySchedule[] = DAY_NAMES.map((day, idx) => ({
         day,
@@ -63,7 +106,7 @@ function mapToCardDto(c: ContractResponseDto): ContractDto {
         fte: c.fte ?? 1.0,
         schedule,
         validFrom: c.validFrom,
-        validTo: c.validTo ?? undefined
+        validTo: c.validTo ?? undefined,
     };
 }
 
@@ -88,7 +131,7 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
         status: 'on-track',
     });
 
-    const [requests, setRequests] = useState<PendingRequestDto[]>(INITIAL_REQUESTS);
+    const [requests, setRequests] = useState<PendingRequestDto[]>([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [userToEdit, setUserToEdit] = useState<UserDto | null>(null);
     const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
@@ -98,7 +141,7 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
     const [loadingContracts, setLoadingContracts] = useState(true);
     const [isContractModalOpen, setIsContractModalOpen] = useState(false);
     const [contractToEdit, setContractToEdit] = useState<ContractDto | null>(null);
-    
+
     const [periods, setPeriods] = useState<PeriodState[]>([]);
     const [loadingPeriods, setLoadingPeriods] = useState(true);
 
@@ -116,15 +159,15 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
             const res = await MyApi.api.contractsGetContracts({ userId: id });
             setContracts((res.data ?? []).map(mapToCardDto));
         } catch (err) {
-        showApiError(err, "Failed to load contracts.")       
+            showApiError(err, 'Failed to load contracts.');
         } finally {
             setLoadingContracts(false);
         }
     }, [id]);
-    
-    const loadUser = useCallback(async () =>{
-        if(!id) return;
-        try{
+
+    const loadUser = useCallback(async () => {
+        if (!id) return;
+        try {
             const res = await MyApi.api.userGetUserById(id);
             const u = res.data;
             const firstName = u.firstName || '';
@@ -171,21 +214,58 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
             setLoadingPeriods(false);
         }
     }, [id]);
-    
+
+    const loadPendingRequests = useCallback(async () => {
+        if (!id || isSystemOwner) return;
+        try {
+            const res = await MyApi.api.holidayGetRequests({ userId: id });
+            const pending = (res.data ?? [])
+                .filter((r) => String(r.status) === 'Pending' || String(r.status) === '0')
+                .map((r): PendingRequestDto => {
+                    const start = parseDateOnly(r.startDate);
+                    const end = parseDateOnly(r.endDate);
+                    const durationDays =
+                        start && end
+                            ? countWeekdays(start, end)
+                            : Math.max(1, Math.round((r.hoursDeducted ?? 0) / 7.4));
+
+                    return {
+                        id: r.id ?? '',
+                        dates: formatRequestDateRange(r.startDate, r.endDate),
+                        submittedDate: formatSubmittedDate(r.createdAt),
+                        durationDays,
+                        hours: Math.round((r.hoursDeducted ?? 0) * 100) / 100,
+                    };
+                });
+            setRequests(pending);
+        } catch (err) {
+            showApiError(err, 'Failed to load holiday requests.');
+        }
+    }, [id, isSystemOwner]);
+
     useEffect(() => {
         loadUser();
         loadContracts();
         loadHolidayPeriods();
-    }, [loadUser,loadContracts, loadHolidayPeriods]);
+        loadPendingRequests();
+    }, [loadUser, loadContracts, loadHolidayPeriods, loadPendingRequests]);
 
-    const handleApprove = (reqId: string) => {
-        alert(`Approved request ${reqId}`);
-        setRequests((prev) => prev.filter((r) => r.id !== reqId));
+    const handleApprove = async (reqId: string) => {
+        try {
+            await MyApi.api.holidayApproveRequest(reqId);
+            await Promise.all([loadPendingRequests(), loadHolidayPeriods()]);
+        } catch (err) {
+            showApiError(err, 'Failed to approve vacation request.');
+        }
     };
 
-    const handleReject = (reqId: string) => {
-        alert(`Rejected request ${reqId}`);
-        setRequests((prev) => prev.filter((r) => r.id !== reqId));
+    const handleReject = async (reqId: string) => {
+        try {
+            await MyApi.api.holidayRejectRequest(reqId);
+            await Promise.all([loadPendingRequests(), loadHolidayPeriods()]);
+        } catch (err) {
+            showApiError(err, 'Failed to reject vacation request.');
+        }
     };
 
     const handleEditUser = () => {
@@ -194,10 +274,10 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
     };
 
     const handleSaveUser = async ({
-        firstName,
-        lastName,
-        email,
-        }: {
+                                      firstName,
+                                      lastName,
+                                      email,
+                                  }: {
         firstName: string;
         lastName: string;
         email: string;
@@ -224,20 +304,20 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
         } catch (err) {
             showApiError(err, 'Failed to update employee.');
         }
-    }
-    
+    };
+
     const handleDeactivateUser = async (userId: string) => {
-        if (!window.confirm(`Deactivate${employee.fullName}? They will no longer be able to sign in`)){
+        if (!window.confirm(`Deactivate ${employee.fullName}? They will no longer be able to sign in`)) {
             return;
         }
         try {
             await MyApi.api.userDeactivateUser(userId);
             setIsModalOpen(false);
             navigate('/users');
-        } catch (err){
-            showApiError(err,'Failed to deactivate employee.')
+        } catch (err) {
+            showApiError(err, 'Failed to deactivate employee.');
         }
-        };
+    };
 
     const handleTransferHours = async ({
                                            fromId,
