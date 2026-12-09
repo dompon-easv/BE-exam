@@ -15,7 +15,7 @@ interface CalendarMonthProps {
     month?: number
 }
 
-const WEEK_DAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const WEEK_DAYS = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
 
 export function CalendarMonth({
                                   cardSubtitle = 'SELECT DATE',

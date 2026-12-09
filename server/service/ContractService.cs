@@ -19,7 +19,6 @@ public interface IContractService
 }
 
 public class ContractService(AppDataConnection db,
-    IHolidayAccrualProcessor processor,
     IHolidayBalanceService balanceService,
     IHolidayCalculator calculator) : IContractService
 {

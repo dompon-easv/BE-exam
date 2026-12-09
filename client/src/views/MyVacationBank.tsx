@@ -9,8 +9,10 @@ interface HolidayPeriodDto {
     periodRange: string;
     type: string;
     expiration: string;
+    totalAccruedHours: number;
+    transferredHours: number;
+    usedHours: number;
     hoursAvailable: number;
-    equivalentDays: string;
 }
 
 function formatMonthYear(dateStr?: string): string {
@@ -41,8 +43,10 @@ export function MyVacationBank() {
                     periodRange: formatPeriodRange(p.earningStart, p.earningEnd),
                     type: p.agreementTitle ?? 'Vacation Agreement',
                     expiration: formatMonthYear(p.usageEnd),
-                    hoursAvailable: p.totalAccruedHours ?? 0,
-                    equivalentDays: '—',
+                    totalAccruedHours: p.totalAccruedHours ?? 0,
+                    transferredHours: p.transferredHours ?? 0,
+                    usedHours: p.usedHours ?? 0,
+                    hoursAvailable: p.availableHours ?? 0,
                 }));
                 setPeriods(mapped);
             } catch (err) {
@@ -77,7 +81,9 @@ export function MyVacationBank() {
                             type={period.type}
                             expiration={period.expiration}
                             hoursAvailable={period.hoursAvailable}
-                            equivalentDays={period.equivalentDays}
+                            totalAccruedHours={period.totalAccruedHours}
+                            transferredHours={period.transferredHours}
+                            usedHours={period.usedHours}
                         />
                     ))}
                 </section>
