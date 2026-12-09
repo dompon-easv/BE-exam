@@ -282,4 +282,70 @@ public class ContractIntegrationTests(CustomWebApplicationFactory factory)
         Assert.NotNull(allContracts);
         Assert.DoesNotContain(allContracts, c => c.Id == created.Id);
     }
+    
+    [Fact]
+    public async Task CreateContract_WhenFteHalves_RecalculatesHolidayHoursKeepingDaysConstant()
+    {
+        using var client = CreateClient();
+        var token = await LoginAsAsync(client, "system_owner@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        
+        var employeeId = await CreateTestEmployeeAsync(client);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var twoMonthsAgo = new DateOnly(today.Year, today.Month, 1).AddMonths(-2);
+        
+        //create full-time contract covering 2 months up to today
+        var fullTimeContract = new CreateContractDto(
+            UserId: employeeId,
+            Fte: 1.0m,
+            ValidFrom: twoMonthsAgo,
+            ValidTo: today,
+            WorkSchedules: new List<UpsertWorkScheduleDto>
+            {
+                new(Weekday: 1, Hours: 7.5m),
+                new(Weekday: 2, Hours: 7.5m),
+                new(Weekday: 3, Hours: 7.5m),
+                new(Weekday: 4, Hours: 7.5m),
+                new(Weekday: 5, Hours: 7.0m)
+            });
+        
+        var firstRes =  await client.PostAsJsonAsync("/api/Contracts/CreateContract", fullTimeContract);
+        Assert.Equal(HttpStatusCode.OK, firstRes.StatusCode);
+        
+        //fetch balance before schedule change 
+        var beforeBalance = await client.GetFromJsonAsync<HolidayBalanceResponseDto>(
+            $"/api/Holiday/balance?userId={employeeId}", JsonOptions);
+        Assert.NotNull(beforeBalance);
+        var holidayActBefore = beforeBalance.Periods.First(p => p.AgreementTitle == "The Holiday Act");
+        Assert.True(holidayActBefore.AvailableHours > 0m);
+        
+        //create successor half-time contract (0.5 FTE = 18,5h/week) starting tomorrow
+        //using tomorrow ensures no extra MonthlyAccrual occurs between before/after checks
+        var partTimeContract = new CreateContractDto(
+            UserId: employeeId,
+            Fte: 0.5m,
+            ValidFrom: today.AddDays(1),
+            ValidTo: null,
+            WorkSchedules: new List<UpsertWorkScheduleDto>
+            {
+                new(Weekday: 1, Hours: 4.0m),
+                new(Weekday: 2, Hours: 4.0m),
+                new(Weekday: 3, Hours: 4.0m),
+                new(Weekday: 4, Hours: 4.0m),
+                new(Weekday: 5, Hours: 2.5m)
+            });
+        var secondRes = await client.PostAsJsonAsync("/api/Contracts/CreateContract", partTimeContract);
+        Assert.Equal(HttpStatusCode.OK, secondRes.StatusCode);
+        
+        //verify stores hours halved 
+        var afterBalance = await client.GetFromJsonAsync<HolidayBalanceResponseDto>(
+            $"/api/Holiday/balance?userId={employeeId}", JsonOptions);
+        Assert.NotNull(afterBalance);
+        var holidayActAfter = afterBalance.Periods.First(p => p.PeriodId == holidayActBefore.PeriodId);
+
+        decimal expectedHours = Math.Round(holidayActBefore.AvailableHours * 0.5m, 2, MidpointRounding.AwayFromZero);
+        Assert.Equal(expectedHours, holidayActAfter.AvailableHours);
+    }
+    
+    
 }
