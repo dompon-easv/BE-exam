@@ -59,4 +59,11 @@ public class HolidayCalculator : IHolidayCalculator
             Math.Round(totalHours, 2, MidpointRounding.AwayFromZero));
 
     }
+
+    public decimal CalculateScheduleConversionDelta(decimal currentAvailableHours,
+        decimal oldWeeklyHours,
+        decimal newWeeklyHours)
+    {
+        throw new NotImplementedException();
+    }
 }
