@@ -64,6 +64,24 @@ public class HolidayCalculator : IHolidayCalculator
         decimal oldWeeklyHours,
         decimal newWeeklyHours)
     {
-        throw new NotImplementedException();
+        //both weekly schedules must be positive to avoid division by zero 
+        if(oldWeeklyHours <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(oldWeeklyHours), "Old weekly hours must be positive");
+
+        if (newWeeklyHours <= 0m)
+            throw new ArgumentOutOfRangeException(nameof(newWeeklyHours), "New weekly hours must be positive");
+        
+        //when balance is zero or weekly hours didnt change
+        if (currentAvailableHours == 0m || oldWeeklyHours == newWeeklyHours)
+            return 0.00m;
+        
+        //preserve day count - days = currentAvailableHours / (oldWeeklyHours /5)
+        decimal newHours = Math.Round(
+            currentAvailableHours * (newWeeklyHours / oldWeeklyHours),
+            2,
+            MidpointRounding.AwayFromZero);
+        
+        //delta - change to insert into holiday_ledger_entries so sum(hours) equal newHours
+        return Math.Round(newHours - currentAvailableHours, 2, MidpointRounding.AwayFromZero);
     }
 }
