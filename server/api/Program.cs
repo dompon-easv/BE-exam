@@ -115,7 +115,9 @@ using (var scope = app.Services.CreateScope())
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
         //db.CreateTable<User>(tableOptions: TableOptions.CreateIfNotExists);
         //I've moved this line to the seeder
-        await DatabaseSeeder.SeedAsync(db, hasher);
+        // Seed hardcoded demo accounts only in Development and IntegrationTests; Production requires configured secrets                                                      
+        bool seedDemoData = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("IntegrationTests");                                                             
+        await DatabaseSeeder.SeedAsync(db, hasher, app.Configuration, seedDemoData); 
 }
 
 app.MapControllers();

@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using infra.Entities;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using service.DTOs;
 
 namespace integrationTests;
@@ -26,6 +28,39 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         Assert.NotNull(auth);
         Assert.False(string.IsNullOrWhiteSpace(auth.Token));
         return auth.Token;
+    }
+    //login and return full AuthResponseDto
+    private async Task<AuthResponseDto> LoginWithResponseAsync(
+        HttpClient client,
+        string email,
+        string password = "Test1234")
+    {
+        var response = await client.PostAsJsonAsync("/api/Auth/login", new LoginRequestDto(email, password));
+        response.EnsureSuccessStatusCode();
+
+        var auth = await response.Content.ReadFromJsonAsync<AuthResponseDto>(JsonOptions);
+        Assert.NotNull(auth);
+        return auth;
+    }
+
+    private async Task<UserResponseDto> CreateTestEmployeeAsync(
+        string prefix = "test",
+        string password = "Test1234")
+    {
+        using var ownerClient = CreateClient();
+        var ownerToken = await LoginAsAsync(ownerClient, "system_owner@businessesbjerg.dk");
+        ownerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        
+        var email = $"{prefix}.{Guid.NewGuid():N}@businessesbjerg.dk";
+        var createRes = await ownerClient.PostAsJsonAsync(
+            "/api/User",
+            new CreateUserRequestDto("Test", "Employee", email, password, Role.Employee));
+        createRes.EnsureSuccessStatusCode();
+
+        var created = await createRes.Content.ReadFromJsonAsync<UserResponseDto>(JsonOptions);
+        Assert.NotNull(created);
+        return created;
+
     }
 
     [Fact]
@@ -222,6 +257,199 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
         var missingRes = await client.DeleteAsync($"/api/User/{Guid.NewGuid()}");
         Assert.Equal(HttpStatusCode.NotFound, missingRes.StatusCode);
 
+    }
+
+    [Fact]
+    public async Task ChangePassword_WithoutToken_ReturnsUnauthorized()
+    {
+        using var client = CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/api/Auth/change-password",
+            new ChangePasswordRequestDto("Test1234", "NewSecurePass1"));
+            
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        
+    }
+
+    [Fact]
+    public async Task CreatedUser_MustChangePassword_AndChangePasswordUpdatesHashAndClearsFlag()
+    {
+        //provide a new employee with a temporary password
+        var created = await CreateTestEmployeeAsync("pwtest", "TempPass1");
+
+        //first login succeeds and reports MustChangePassword = true
+        using var userClient = CreateClient();
+        var firstAuth = await LoginWithResponseAsync(userClient, created.Email, "TempPass1");
+        Assert.True(firstAuth.MustChangePassword);
+        
+        //user changes their password via api/Auth/change-password
+        userClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", firstAuth.Token);
+        var changeRes = await userClient.PostAsJsonAsync(
+            "/api/Auth/change-password",
+            new ChangePasswordRequestDto("TempPass1", "NewSecurePass1"));
+        Assert.Equal(HttpStatusCode.NoContent, changeRes.StatusCode);
+        
+        //old temporary password fails and new password clears MustChangePassword
+        var oldLoginRes = await userClient.PostAsJsonAsync(
+            "/api/Auth/login",
+            new LoginRequestDto(created.Email, "TempPass1"));
+        Assert.Equal(HttpStatusCode.Unauthorized, oldLoginRes.StatusCode);
+
+
+        var newAuth = await LoginWithResponseAsync(userClient, created.Email, "NewSecurePass1");
+        Assert.False(newAuth.MustChangePassword);
+    }
+
+    [Fact]
+    public async Task ChangePassword_WrongCurrentOrTooShortNew_ReturnBadRequest()
+    {
+        var created = await CreateTestEmployeeAsync("pwval", "TempPass1");
+        using var userClient = CreateClient();
+        var userToken = await LoginAsAsync(userClient, created.Email, "TempPass1");
+        userClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", userToken);
+        
+        //wrong current password must return 400 BadRequest
+        var wrongCurrentRes = await userClient.PostAsJsonAsync(
+            "/api/Auth/change-password",
+            new ChangePasswordRequestDto("WrongPass1", "NewSecurePass1"));
+        Assert.Equal(HttpStatusCode.BadRequest, wrongCurrentRes.StatusCode);
+        
+        //new password shorter than 8 characters must return 400 BadRequest
+        var shortNewRes = await userClient.PostAsJsonAsync(
+            "/api/Auth/change-password",
+            new ChangePasswordRequestDto("TempPass1", "short"));
+        Assert.Equal(HttpStatusCode.BadRequest, shortNewRes.StatusCode);
+        
+        //reusing the same password must return 400 BadRequest
+        var samePasswordRes = await userClient.PostAsJsonAsync(                                                                                                               
+            "/api/Auth/change-password",                                                                                                                                      
+            new ChangePasswordRequestDto("TempPass1", "TempPass1"));                                                                                                          
+        Assert.Equal(HttpStatusCode.BadRequest, samePasswordRes.StatusCode);  
+    }
+
+    [Fact]
+    public async Task SystemOwner_CanResetPassword_AndNonOwnerIsForbidden()
+    {
+        //regular employee tries to call admin reset-password
+        using var employeeClient = CreateClient();
+        var employeeToken = await LoginAsAsync(employeeClient,"anna.jensen@businessesbjerg.dk");
+        employeeClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", employeeToken);
+        
+        //non SystemOwner receives 403 Forbidden
+        var forbiddenRes = await employeeClient.PostAsJsonAsync(
+            $"/api/User/{Guid.NewGuid()}/reset-password",
+            new ResetPasswordRequestDto("ResetTemp1"));
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenRes.StatusCode);
+        
+        //provide employee and authenticate as SystemOwner
+        var created = await CreateTestEmployeeAsync("pwreset", "InitialPass1");
+        using var ownerClient = CreateClient();
+        var ownerToken = await LoginAsAsync(ownerClient, "system_owner@businessesbjerg.dk");
+        ownerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ownerToken);
+        
+        //system owner resets the user's password to a new temporary password
+        var resetRes = await ownerClient.PostAsJsonAsync(
+            $"/api/User/{created.Id}/reset-password",
+            new ResetPasswordRequestDto("ResetTemp1"));
+        Assert.Equal(HttpStatusCode.NoContent, resetRes.StatusCode);
+        
+        //old password fails, temporary passwrod logs in with MustChangePassword = true
+        var oldLoginRes = await ownerClient.PostAsJsonAsync(
+            "/api/Auth/login",
+            new LoginRequestDto(created.Email, "InitialPass1"));
+        Assert.Equal(HttpStatusCode.Unauthorized, oldLoginRes.StatusCode);
+
+        var resetAuth = await LoginWithResponseAsync(ownerClient, created.Email, "ResetTemp1");
+        Assert.True(resetAuth.MustChangePassword);
+        
+        //unknown user ID returns 404 NotFound
+        var missingRes = await ownerClient.PostAsJsonAsync(
+            $"/api/User/{Guid.NewGuid()}/reset-password",
+            new ResetPasswordRequestDto("ResetTemp1"));
+        Assert.Equal(HttpStatusCode.NotFound, missingRes.StatusCode);
+    }
+
+    [Fact]
+    public void Production_WithoutSeedPassword_ThrowsInvalidOperationException()
+    {
+        //arrange - use a fresh factor so each run gets en empty SQLite file before SeedUsersAsync executes
+        using var baseFactory = new CustomWebApplicationFactory();
+        using var prodFactory = baseFactory.WithWebHostBuilder(builder =>
+        {
+            //override environment after base ConfigureWebHost to force Production seeding rules
+            builder.UseEnvironment("Production");
+        });
+        
+        //startup fails fast when Seed:SystemOwnerPassword is missing in Production
+        Assert.Throws<InvalidOperationException>(() => prodFactory.CreateClient());
+    }
+
+    [Fact]
+    public async Task Production_WithOnlySystemOwnerPassword_SeedsOnlySystemOwner()
+    {
+        //boot Production host with Seed:SystemOwnerPassword provided via configuration
+        using var baseFactory = new CustomWebApplicationFactory();                                                                                                            
+        using var prodFactory = baseFactory.WithWebHostBuilder(builder =>                                                                                                     
+        {                                                                                                                                                                     
+            builder.UseEnvironment("Production");                                                                                                                             
+            builder.ConfigureAppConfiguration((_, config) =>                                                                                                                  
+            {                                                                                                                                                                 
+                config.AddInMemoryCollection(new Dictionary<string, string?>                                                                                                  
+                {                                                                                                                                                             
+                    ["Seed:SystemOwnerPassword"] = "ProdOwnerSecret1"                                                                                                         
+                });                                                                                                                                                           
+            });                                                                                                                                                               
+        });
+
+        using var client = prodFactory.CreateClient();
+        
+        //SystemOwner logs in with configure secret and MustChangePassword = true
+        var ownerAuth = await LoginWithResponseAsync(
+            client,
+            "system_owner@businessesbjerg.dk",
+            "ProdOwnerSecret1");
+        Assert.True(ownerAuth.MustChangePassword);
+        
+        //demo employee accounts are not seeded without Seed:DemoUserPassword
+        var demoLoginRes = await client.PostAsJsonAsync(
+            "/api/Auth/login",
+            new LoginRequestDto("anna.jensen@businessesbjerg.dk", "Test1234"));
+        Assert.Equal(HttpStatusCode.Unauthorized, demoLoginRes.StatusCode);
+    }
+   
+    [Fact]
+    public async Task Production_WithDemoPassword_SeedsDemoUsersWithConfiguredSecret()
+    {
+        // boot Production host with both SystemOwner and DemoUser secrets set  
+        using var baseFactory = new CustomWebApplicationFactory();                                                                                                            
+            using var prodFactory = baseFactory.WithWebHostBuilder(builder =>                                                                                                     
+            {                                                                                                                                                                     
+                builder.UseEnvironment("Production");                                                                                                                             
+                builder.ConfigureAppConfiguration((_, config) =>                                                                                                                  
+                {                                                                                                                                                                 
+                    config.AddInMemoryCollection(new Dictionary<string, string?>                                                                                                  
+                    {                                                                                                                                                             
+                        ["Seed:SystemOwnerPassword"] = "ProdOwnerSecret1",                                                                                                        
+                        ["Seed:DemoUserPassword"] = "ProdDemoSecret1"                                                                                                             
+                    });                                                                                                                                                           
+                });                                                                                                                                                               
+            });
+            using var client = prodFactory.CreateClient();
+           
+            //hardcoded Test1234 must fail in Production
+            var hardcodedLoginRes = await client.PostAsJsonAsync(
+                "/api/Auth/login",
+                new LoginRequestDto("anna.jensen@businessesbjerg.dk",
+                    "Test1234"));
+            Assert.Equal(HttpStatusCode.Unauthorized, hardcodedLoginRes.StatusCode);
+            
+            //demo accounts use configured secret with MustChangePassword = false
+            var demoAuth = await LoginWithResponseAsync(
+                client,
+                "anna.jensen@businessesbjerg.dk",
+                "ProdDemoSecret1");
+            Assert.False(demoAuth.MustChangePassword);
 
     }
    
