@@ -12,8 +12,7 @@ namespace api.controllers;
 [Authorize]
 public class UserController(UserService service) : ControllerBase
 {
-    [HttpGet]
-    [Authorize(Roles = $"{nameof(Role.Accountant)},{nameof(Role.SystemOwner)}")]
+    [HttpGet] //removed role based authorization - everyone has to view users for the calendar
     [ProducesResponseType(typeof(List<UserResponseDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<List<UserResponseDto>>> GetUsers()
     {

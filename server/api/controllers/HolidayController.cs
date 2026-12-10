@@ -96,17 +96,8 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
         [FromQuery] Guid? userId,
         CancellationToken ct)
     {
-        var rawClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (!Guid.TryParse(rawClaim, out var callerId))
-            return Unauthorized();
-
-        var isManager = User.IsInRole(nameof(Role.SystemOwner)) || User.IsInRole(nameof(Role.Accountant));
-
-        if (!isManager && userId.HasValue && userId.Value != callerId)
-            return Forbid();
-
-        var targetUserId = isManager ? userId : callerId;
-        var requests = await requestService.GetRequestsAsync(targetUserId, ct);
+        // removed security measure - all employees have to view all team's requests for the calendar
+        var requests = await requestService.GetRequestsAsync(userId, ct);
         return Ok(requests);
     }
 

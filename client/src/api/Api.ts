@@ -814,6 +814,23 @@ export class Api<
     /**
      * No description
      *
+     * @tags Holiday
+     * @name HolidayCancelRequest
+     * @request PATCH:/api/Holiday/requests/{id}/cancel
+     * @secure
+     */
+    holidayCancelRequest: (id: string, params: RequestParams = {}) =>
+      this.request<HolidayRequestResponseDto, any>({
+        path: `/api/Holiday/requests/${id}/cancel`,
+        method: "PATCH",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
      * @tags HolidayTransfer
      * @name HolidayTransferTransferDays
      * @request POST:/api/HolidayTransfer
