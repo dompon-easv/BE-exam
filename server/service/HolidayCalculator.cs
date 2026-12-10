@@ -106,11 +106,11 @@ public class HolidayCalculator : IHolidayCalculator
             return false;
         
         //Rule 1:  negative balance cannot go below -1 working week ( -37h for full-time)
-        bool wihinDebtCap = balanceAfterRequest >= -maxDebtHours;
+        bool withinDebtCap = balanceAfterRequest >= -maxDebtHours;
         
         //Rule 2: (August 31 ) balance + remaining accruals until EarningEnd must be >= 0.00h
         bool nonNegativeEarningEnd = (balanceAfterRequest + Math.Max(0m, remainingAccrualUntilPeriodEnd)) >= 0m;
         
-        return wihinDebtCap && nonNegativeEarningEnd;
+        return withinDebtCap && nonNegativeEarningEnd;
     }
 }
