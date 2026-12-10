@@ -79,7 +79,7 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
     }
 
     [HttpPatch("requests/{id:guid}/cancel")]
-    public async Task<ActionResult<HolidayBalanceResponseDto>> CancelRequest(
+    public async Task<ActionResult<HolidayRequestResponseDto>> CancelRequest(
         Guid id,
         CancellationToken ct)
     {
