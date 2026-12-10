@@ -8,7 +8,6 @@ using infra.data;
 using infra.Entities;
 using LinqToDB;
 using LinqToDB.Async;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using service.DTOs;
 using service.interfaces;
@@ -25,6 +24,14 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
         //JSON string enums from Program.cs matches (Role)
         Converters = { new JsonStringEnumConverter() }
     };
+    
+    private async Task<HttpClient> CreateClientAsAsync(string email, string password = "Test1234")                                                                            
+    {                                                                                                                                                                         
+        var client = factory.CreateClient();                                                                                                                                  
+        var token = await LoginAsAsync(client, email, password);                                                                                                              
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);                                                                          
+        return client;                                                                                                                                                        
+    } 
 
     private async Task<string> LoginAsAsync(HttpClient client, string email, string password = "Test1234")
     {
@@ -278,7 +285,7 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
         var dto = new CreateHolidayRequestDto(
             BalanceId: holidayActPeriod.Id,
             StartDate: new DateOnly(2026, 10, 5),
-            EndDate: new DateOnly(2026, 10, 16));
+            EndDate: new DateOnly(2026, 11, 13));
 
         var response = await client.PostAsJsonAsync("/api/Holiday/requests", dto);
 
@@ -405,6 +412,123 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<HolidayRequestResponseDto>(JsonOptions);
         Assert.Equal(HolidayRequestStatus.CancellationRequested, result!.Status);
+
+    }
+    //helper - finds the next Monday strictly after the given date
+    //not to accidentally land on weekend
+    private static DateOnly NextMondayAfter(DateOnly date)
+    {
+        int daysUntilMonday = ((int)DayOfWeek.Monday - (int)date.DayOfWeek + 7) % 7;
+           return date.AddDays(daysUntilMonday == 0 ? 7 : daysUntilMonday);
+    }
+
+    private async Task<(User Employee, HolidayPeriod Period)> SeedZeroBalanceEmployeeWithPeriodAsync(
+        DateOnly earningStart,
+        DateOnly earningEnd,
+        DateOnly usageEnd)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var employee = new User
+        {
+
+
+            Id = Guid.NewGuid(),
+            FirstName = "Debt",
+            LastName = "Tester",
+            Email = $"debt.$test.{Guid.NewGuid():N}@businessesbjerg.dk",
+            PasswordHash = hasher.HashAndSaltPassword("Test1234"),
+            Role = Role.Employee,
+            IsActive = true
+        };
+
+        await db.InsertAsync(employee);
+
+        var contract = new Contract
+        {
+            Id = Guid.NewGuid(),
+            UserId = employee.Id,
+            Fte = 1.0m,
+            ValidFrom = today.AddDays(1),
+            ValidTo = null
+        };
+        await db.InsertAsync(contract);
+
+        //standard 37h schedule
+        for (int day = 1; day <= 5; day++)
+        {
+            await db.InsertAsync(new WorkSchedule
+            {
+                Id = Guid.NewGuid(),
+                ContractId = contract.Id,
+                Weekday = day,
+                Hours = day == 5 ? 7.0m : 7.5m
+            });
+        }
+
+        var holidayAct = await db.GetTable<VacationAgreement>()
+            .FirstAsync(a => a.Title == "The Holiday Act");
+
+        var period = new HolidayPeriod
+        {
+            Id = Guid.NewGuid(),
+            UserId = employee.Id,
+            AgreementId = holidayAct.Id,
+            EarningStart = earningStart,
+            EarningEnd = earningEnd,
+            UsageStart = earningStart, //?
+            UsageEnd = usageEnd
+        };
+        await db.InsertAsync(period);
+
+        return (employee, period);
+    }
+
+    [Fact]
+    public async Task CreateRequest_WithinOneWeekDebtPositiveOnEarningEnd_ReturnsCreated()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        
+        //0h accrues , but 6 months remaining before EarningEnd - future accruals repay the 15h debt
+        var (employee, period) = await SeedZeroBalanceEmployeeWithPeriodAsync(
+            earningStart: today,
+            earningEnd: today.AddMonths(6),
+            usageEnd: today.AddMonths(10));
+
+        using var client = await CreateClientAsAsync(employee.Email);
+
+        var requestStart = NextMondayAfter(today.AddDays(30));
+        var response = await client.PostAsJsonAsync("/api/Holiday/requests", new CreateHolidayRequestDto(
+            period.Id,
+            requestStart,
+            requestStart.AddDays(1)));
+        
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateRequest_WithinOneWeekDebtButNegativeOnEarningEnd_ReturnsBadRequest()
+    {
+        
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        //EarningEnd already passed = 0.00h left to accrue - borrowing violates August 31 
+        var (employee, period) = await SeedZeroBalanceEmployeeWithPeriodAsync(
+            earningStart: today.AddYears(-1),
+            earningEnd: today.AddDays(-1),
+            usageEnd: today.AddMonths(4));
+        
+        using var client = await CreateClientAsAsync(employee.Email);
+
+        var requestStart = NextMondayAfter(today.AddDays(30));
+        var response = await client.PostAsJsonAsync("/api/Holiday/requests", new CreateHolidayRequestDto(
+            period.Id,
+            requestStart,
+            requestStart.AddDays(1)));
+        
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
     }
 }

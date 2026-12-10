@@ -10,7 +10,8 @@ namespace service;
 public class HolidayRequestService(
     AppDataConnection db,
     IHolidayAccrualProcessor processor,
-    IHolidayCalculator calculator) : IHolidayRequestService
+    IHolidayCalculator calculator,
+    IHolidayAccrualService accrualService ) : IHolidayRequestService
 {
     public async Task<HolidayRequestResponseDto> CreateRequestAsync(Guid userId,
         CreateHolidayRequestDto dto,
@@ -105,8 +106,13 @@ public class HolidayRequestService(
         decimal availableHours = accruedHours + transferredIn - transferredOut - usedOrReserved;
 
         if (deduction.HoursDeducted > availableHours)
-            throw new InvalidOperationException(
-                $"Insufficient holiday balance. Available: {availableHours:0.00}h, required: {deduction.HoursDeducted:0.00}h");
+        {
+            bool allowedWithDebt = await CanCoverWithStatutoryDebtAsync(
+                period, availableHours, deduction.HoursDeducted, contracts, ct);
+            if (!allowedWithDebt)
+                throw new InvalidOperationException(
+                    $"Insufficient holiday balance. Available: {availableHours:0.00}h, required: {deduction.HoursDeducted:0.00}h");
+        }
 
         var request = new HolidayRequest
         {
@@ -134,6 +140,58 @@ public class HolidayRequestService(
             request.Status,
             request.CreatedAt);
 
+    }
+
+    private async Task<bool> CanCoverWithStatutoryDebtAsync(
+        HolidayPeriod period,
+        decimal availableHours,
+        decimal hoursDeducted,
+        List<Contract> contracts, CancellationToken ct)
+    
+    { //only statutory Danish Holiday Act permits holiday debt
+        var agreement = await db.GetTable<VacationAgreement>()
+            .FirstOrDefaultAsync(a => a.Id == period.AgreementId, ct);
+        if (agreement == null || !agreement.IsMandatory)
+            return false;
+        
+        //1- week debt cap = employee's weekly scheduled hours 
+        var activeContract = contracts.OrderByDescending(c => c.ValidFrom).FirstOrDefault();
+        if (activeContract == null || activeContract.WorkSchedules.Count == 0)
+            return false;
+        
+        decimal maxDebtHours = activeContract.WorkSchedules.
+            Where(ws => ws.Weekday is >=1 and <= 5 && ws.Hours > 0m)
+            .Sum(ws => ws.Hours);
+        
+        //count how many unaccrued months remain until period.EarningEnd
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        decimal remainingAccrual = 0m;
+
+        if (period.EarningEnd >= today)
+        {
+            var monthStart = new DateOnly(today.Year, today.Month, 1);
+            var firstUnaccrued = today.Day == DateTime.DaysInMonth(today.Year, today.Month)
+                ? monthStart.AddMonths(1)
+                : monthStart;
+
+            var lastEarningMonth = new DateOnly(period.EarningEnd.Year, period.EarningEnd.Month, 1);
+            int remainingMonths = firstUnaccrued <= lastEarningMonth
+                ? ((lastEarningMonth.Year - firstUnaccrued.Year) * 12) + (lastEarningMonth.Month - firstUnaccrued.Month) + 1
+                : 0;
+
+            var detail = await db.GetTable<VacationDetail>()
+                .FirstOrDefaultAsync(d => d.AgreementId == period.AgreementId
+                                          && (d.ValidTo == null || d.ValidTo >= today), ct);
+
+            if (remainingMonths > 0 && detail?.Rate > 0m)
+            {
+                decimal monthlyHours = accrualService.CalculateMonthlyAccrualHours(
+                    detail.Rate.Value, activeContract.WorkSchedules, 30, 30, detail.Unit ?? "DAYS");
+                remainingAccrual = monthlyHours * remainingMonths;
+            }
+        }
+
+        return calculator.CanCoverWithDebt(availableHours, hoursDeducted, maxDebtHours, remainingAccrual);
     }
 
     public async Task<HolidayRequestResponseDto> ReviewRequestAsync(Guid requestId, Guid reviewerId, bool approve,
