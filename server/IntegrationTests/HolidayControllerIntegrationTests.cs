@@ -285,7 +285,7 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
         var dto = new CreateHolidayRequestDto(
             BalanceId: holidayActPeriod.Id,
             StartDate: new DateOnly(2026, 10, 5),
-            EndDate: new DateOnly(2026, 10, 16));
+            EndDate: new DateOnly(2026, 11, 13));
 
         var response = await client.PostAsJsonAsync("/api/Holiday/requests", dto);
 
