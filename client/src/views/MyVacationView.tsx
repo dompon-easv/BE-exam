@@ -69,10 +69,12 @@ export function MyVacationsView() {
         async function loadVacations() {
             try {
                 setLoading(true);
-                const [requestsRes, balanceRes] = await Promise.all([
-                    MyApi.api.holidayGetRequests(),
-                    MyApi.api.holidayGetBalance(),
-                ]);
+                const balanceRes = await MyApi.api.holidayGetBalance();
+                const currentUserId = balanceRes.data?.userId;
+
+                const requestsRes = await MyApi.api.holidayGetRequests(
+                    currentUserId ? { userId: currentUserId } : undefined
+                );
 
                 const periodTitles = new Map<string, string>();
                 for (const p of balanceRes.data?.periods ?? []) {
@@ -81,7 +83,11 @@ export function MyVacationsView() {
                     }
                 }
 
-                const mapped = (requestsRes.data ?? []).map((req): VacationItemDto => {
+                const ownRequests = currentUserId
+                    ? (requestsRes.data ?? []).filter((req) => req.userId === currentUserId)
+                    : [];
+
+                const mapped = ownRequests.map((req): VacationItemDto => {
                     const start = parseDateOnly(req.startDate);
                     const end = parseDateOnly(req.endDate);
 
