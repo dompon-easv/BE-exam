@@ -318,29 +318,6 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
         Assert.Equal(HttpStatusCode.BadRequest, secondResponse.StatusCode);
     }
 
-    private async Task<HolidayRequest> SeedPendingRequestAsync(
-        HolidayRequestStatus status = HolidayRequestStatus.Pending)
-    {
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();
-        var employee = await db.GetTable<User>()
-            .FirstAsync(u => u.Email == "anna.jensen@businessesbjerg.dk");
-
-        var request = new HolidayRequest
-        {
-            Id = Guid.NewGuid(),
-            UserId = employee.Id,
-            BalanceId = Guid.NewGuid(),
-            StartDate = new DateOnly(2026, 10, 8),
-            EndDate = new DateOnly(2026, 10, 9),
-            HoursDeducted = 14.50m,
-            Status = status,
-            CreatedAt = DateTime.UtcNow
-        };
-        await db.InsertAsync(request);
-        return request;
-    }
-
     [Fact]
     public async Task ApproveRequest_AsAccountant_SetsStatusToApproved()
     {
@@ -385,5 +362,49 @@ public class HolidayControllerIntegrationTests(CustomWebApplicationFactory facto
 
         var response = await client.PatchAsync($"/api/Holiday/requests/{request.Id}/approve", null);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private async Task<HolidayRequest> SeedPendingRequestAsync(
+        HolidayRequestStatus status = HolidayRequestStatus.Pending,
+        DateOnly? startDate = null)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDataConnection>();
+        var employee = await db.GetTable<User>()
+            .FirstAsync(u => u.Email == "anna.jensen@businessesbjerg.dk");
+        
+        var start = startDate ?? new DateOnly(2026, 10, 8);
+        var request = new HolidayRequest
+        {
+            Id = Guid.NewGuid(),
+            UserId = employee.Id,
+            BalanceId = Guid.NewGuid(),
+            StartDate = start,
+            EndDate = start.AddDays(1),
+            HoursDeducted = 14.50m,
+            Status = status,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        await db.InsertAsync(request);
+        return request;
+    }
+
+    [Fact]
+    public async Task CancelRequest_ApprovedFutureHoliday_SetsCancellationRequested()
+    {
+        using var client = factory.CreateClient();
+        var futureStart = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(10);
+        var request = await SeedPendingRequestAsync(HolidayRequestStatus.Approved, futureStart);
+
+        var token = await LoginAsAsync(client, "anna.jensen@businessesbjerg.dk");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        
+        var response = await client.PatchAsync($"/api/Holiday/requests/{request.Id}/cancel", null);
+        
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<HolidayRequestResponseDto>(JsonOptions);
+        Assert.Equal(HolidayRequestStatus.CancellationRequested, result!.Status);
+
     }
 }

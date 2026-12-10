@@ -77,6 +77,19 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
         var updated = await requestService.ReviewRequestAsync(id, reviewerId, approve: false, ct);
         return Ok(updated);
     }
+
+    [HttpPatch("requests/{id:guid}/cancel")]
+    public async Task<ActionResult<HolidayRequestResponseDto>> CancelRequest(
+        Guid id,
+        CancellationToken ct)
+    {
+        var rawClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(rawClaim, out var callerId))
+            return Unauthorized();
+        
+        var updated = await requestService.RequestCancellationAsync(id, callerId, ct);
+        return Ok(updated);
+    }
     
     [HttpGet("requests")]
     public async Task<ActionResult<List<HolidayRequestResponseDto>>> GetRequests(

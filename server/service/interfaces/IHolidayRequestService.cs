@@ -19,4 +19,10 @@ public interface IHolidayRequestService
     Task<List<HolidayRequestResponseDto>> GetRequestsAsync(
         Guid? userId,
         CancellationToken ct = default);
+    
+    //employee cancels own pending request - or requests cancellation of future approved request
+    Task<HolidayRequestResponseDto> RequestCancellationAsync(
+        Guid requestId,
+        Guid callerid,
+        CancellationToken ct = default);
 }
