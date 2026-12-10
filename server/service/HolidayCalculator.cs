@@ -84,4 +84,33 @@ public class HolidayCalculator : IHolidayCalculator
         //delta - change to insert into holiday_ledger_entries so sum(hours) equal newHours
         return Math.Round(newHours - currentAvailableHours, 2, MidpointRounding.AwayFromZero);
     }
+
+    //returns true if availableHours covers hoursDeducted, or if resulting negative
+    //balance stays within maxDebtHours(1week) and projected Aug 31 balance is >= 0.00h
+    public bool CanCoverWithDebt(
+        decimal availableHours,
+        decimal hoursDeducted,
+        decimal maxDebtHours,
+        decimal remainingAccrualUntilPeriodEnd)
+    {
+        if (hoursDeducted <= 0m)
+            return false;
+        
+        //if current balance covers deduction - no debt needed
+        decimal balanceAfterRequest = availableHours - hoursDeducted;
+        if (balanceAfterRequest >= 0)
+            return true;
+        
+        //cant borrow if employee has no positive weekly debt
+        if (maxDebtHours <= 0m)
+            return false;
+        
+        //Rule 1:  negative balance cannot go below -1 working week ( -37h for full-time)
+        bool wihinDebtCap = balanceAfterRequest >= -maxDebtHours;
+        
+        //Rule 2: (August 31 ) balance + remaining accruals until EarningEnd must be >= 0.00h
+        bool nonNegativeEarningEnd = (balanceAfterRequest + Math.Max(0m, remainingAccrualUntilPeriodEnd)) >= 0m;
+        
+        return wihinDebtCap && nonNegativeEarningEnd;
+    }
 }
