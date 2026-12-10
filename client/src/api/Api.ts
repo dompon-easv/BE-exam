@@ -110,6 +110,7 @@ export interface HolidayPeriodBalanceDto {
   usedHours?: number;
   /** @format decimal */
   availableHours?: number;
+  isProjected?: boolean;
 }
 
 export interface HolidayRequestResponseDto {
@@ -719,6 +720,8 @@ export class Api<
       query?: {
         /** @format guid */
         userId?: string | null;
+        /** @format date */
+        asOfDate?: string | null;
       },
       params: RequestParams = {},
     ) =>
