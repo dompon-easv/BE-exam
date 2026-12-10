@@ -16,6 +16,7 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
     [HttpGet("balance")]
     public async Task<ActionResult<HolidayBalanceResponseDto>> GetBalance(
         [FromQuery] Guid? userId,
+        [FromQuery] DateOnly? asOfDate,
         CancellationToken ct)
     {
         var rawClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -26,11 +27,11 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
 
         var targetUserId = userId ?? callerId;
 
-        // Security: regular employees can ONLY view their own balance
+        // employees can ONLY view their own balance
         if (targetUserId != callerId && !isManager)
             return Forbid();
 
-        var balance = await balanceService.GetBalanceAsync(targetUserId, ct);
+        var balance = await balanceService.GetBalanceAsync(targetUserId, asOfDate, ct);
         return Ok(balance);
         
     }
