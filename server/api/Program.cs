@@ -3,6 +3,7 @@ using API;
 using infra.data;
 
 using LinqToDB;
+using Npgsql;
 using service;
 using service.Data;
 using service.Security;
@@ -17,9 +18,13 @@ using service.interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var options = new DataOptions<AppDataConnection>(
-        new DataOptions().UseSQLite("Data Source=db.db"));
-//infra/db
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+
+var dataOptions = string.IsNullOrWhiteSpace(connectionString)
+        ? new DataOptions().UseSQLite("Data Source=db.db")
+        : new DataOptions().UsePostgreSQL(NormalizePostgresConnectionString(connectionString));
+
+var options = new DataOptions<AppDataConnection>(dataOptions);
 builder.Services.AddScoped<AppDataConnection>(_ => new AppDataConnection(options));
 
 //security
@@ -48,8 +53,6 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
         });
 
 builder.Services.AddAuthorization();
-
-
 
 
 //services
@@ -89,11 +92,14 @@ builder.Services.AddOpenApiDocument(document =>
         
         document.OperationProcessors.Add(new AspNetCoreOperationSecurityScopeProcessor("bearer"));
 });
+
+var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "https://localhost:3000,https://localhost5173").
+        Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 builder.Services.AddCors(options =>
 {
         options.AddPolicy("AllowClient", policy =>
         {
-                policy.WithOrigins("http://localhost:3000", "https://localhost:5173")
+                policy.WithOrigins(allowedOrigins)
                         .AllowAnyHeader()
                         .AllowAnyMethod();
         });
@@ -119,9 +125,32 @@ using (var scope = app.Services.CreateScope())
         bool seedDemoData = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("IntegrationTests");                                                             
         await DatabaseSeeder.SeedAsync(db, hasher, app.Configuration, seedDemoData); 
 }
+//to verify container startup 
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapControllers();
 app.Run();
+
+static string NormalizePostgresConnectionString(string raw)
+{
+        if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
+            !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+                return raw;
+        
+        var uri = new Uri(raw);
+        var userInfo = uri.UserInfo.Split(':', 2);
+
+        var csb = new NpgsqlConnectionStringBuilder
+        {
+                Host = uri.Host,
+                Port = uri.IsDefaultPort ? 5432 : uri.Port,
+                Database = uri.AbsolutePath.TrimStart('/'),
+                Username = Uri.UnescapeDataString(userInfo[0]),
+                Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+                SslMode = SslMode.Require
+        };
+        return csb.ConnectionString;
+}
 
 public partial class Program
 {
