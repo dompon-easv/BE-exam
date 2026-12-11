@@ -316,4 +316,33 @@ public class HolidayRequestService(
             request.ReviewedById,
             request.ReviewedAt);
     }
+    
+    public async Task<List<TeamCalendarEntryDto>> GetTeamCalendarAsync(
+        DateOnly? from,
+        DateOnly? to,
+        CancellationToken ct)
+    {
+        var query =
+            from r in db.HolidayRequests
+            join u in db.Users on r.UserId equals u.Id
+            where r.Status == HolidayRequestStatus.Approved || r.Status == HolidayRequestStatus.CancellationRequested
+            select new { r, u };
+
+        if (from.HasValue)
+            query = query.Where(x => x.r.EndDate >= from.Value);
+
+        if (to.HasValue)
+            query = query.Where(x => x.r.StartDate <= to.Value);
+
+        return await query
+            .OrderBy(x => x.r.StartDate)
+            .Select(x => new TeamCalendarEntryDto(
+                x.r.Id,
+                x.r.UserId,
+                $"{x.u.FirstName} {x.u.LastName}",
+                x.r.StartDate,
+                x.r.EndDate,
+                x.r.Status))
+            .ToListAsync(ct);
+    }
 }

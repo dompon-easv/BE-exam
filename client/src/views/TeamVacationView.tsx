@@ -82,20 +82,13 @@ export function TeamVacationOverviewView() {
         async function loadData() {
             try {
                 setLoading(true);
-                const [usersRes, requestsRes, closedRes] = await Promise.all([
-                    MyApi.api.userGetUsers(),
-                    MyApi.api.holidayGetRequests(),
+                const [calendarRes, closedRes] = await Promise.all([
+                    MyApi.api.holidayGetTeamCalendar({
+                        from: `${selectedYear}-01-01`,
+                        to: `${selectedYear}-12-31`,
+                    }),
                     MyApi.api.presetsGetClosedDays().catch(() => null),
                 ]);
-
-                const userNames = new Map(
-                    (usersRes.data ?? [])
-                        .filter((u): u is typeof u & { id: string } => Boolean(u.id))
-                        .map((u) => [
-                            u.id,
-                            `${u.firstName ?? ''} ${u.lastName ?? ''}`.trim() || u.email || 'Employee',
-                        ])
-                );
 
                 const closedSet = new Set(
                     (closedRes?.data ?? [])
@@ -105,11 +98,11 @@ export function TeamVacationOverviewView() {
                 setClosedDates(closedSet);
 
                 const byDate = new Map<string, Set<string>>();
-                for (const req of requestsRes.data ?? []) {
-                    if (!isApprovedLeave(req.status)) continue;
-                    const name = (req.userId && userNames.get(req.userId)) || 'Team Member';
+                for (const entry of calendarRes.data ?? []) {
+                    if (!isApprovedLeave(entry.status)) continue;
+                    const name = entry.employeeName?.trim() || 'Team Member';
 
-                    for (const dateKey of expandDateRange(req.startDate, req.endDate)) {
+                    for (const dateKey of expandDateRange(entry.startDate, entry.endDate)) {
                         const existing = byDate.get(dateKey) ?? new Set<string>();
                         existing.add(name);
                         byDate.set(dateKey, existing);
@@ -129,7 +122,7 @@ export function TeamVacationOverviewView() {
         }
 
         loadData();
-    }, []);
+    }, [selectedYear]);
 
     const handleCellMouseEnter = (
         e: React.MouseEvent<HTMLTableCellElement>,

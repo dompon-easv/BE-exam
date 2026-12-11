@@ -145,6 +145,19 @@ export interface CreateHolidayRequestDto {
   endDate?: string;
 }
 
+export interface TeamCalendarEntryDto {
+  /** @format guid */
+  id?: string;
+  /** @format guid */
+  userId?: string;
+  employeeName?: string;
+  /** @format date */
+  startDate?: string;
+  /** @format date */
+  endDate?: string;
+  status?: HolidayRequestStatus;
+}
+
 export interface HolidayTransferResponseDto {
   /** @format guid */
   id?: string;
@@ -826,6 +839,32 @@ export class Api<
       this.request<HolidayRequestResponseDto, any>({
         path: `/api/Holiday/requests/${id}/cancel`,
         method: "PATCH",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Holiday
+     * @name HolidayGetTeamCalendar
+     * @request GET:/api/Holiday/calendar
+     * @secure
+     */
+    holidayGetTeamCalendar: (
+      query?: {
+        /** @format date */
+        from?: string | null;
+        /** @format date */
+        to?: string | null;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<TeamCalendarEntryDto[], any>({
+        path: `/api/Holiday/calendar`,
+        method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,

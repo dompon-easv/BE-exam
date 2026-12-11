@@ -5,7 +5,7 @@ using service;
 using service.DTOs;
 
 namespace api.controllers;
-
+[Authorize] // authorize on top of the class to match the other conttoller structure
 [ApiController]
 [Route("api/[controller]")]
 public class AuthController(AuthService authService) : ControllerBase
@@ -16,7 +16,8 @@ public class AuthController(AuthService authService) : ControllerBase
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]   
     public async Task<ActionResult<AuthResponseDto>> Login([FromBody] LoginRequestDto dto)
     {
-        try
+        //wrapped in try catch because we dont have a front end helper
+        try 
         {
             var result = await authService.LoginAsync(dto);
             return Ok(result);
@@ -27,8 +28,7 @@ public class AuthController(AuthService authService) : ControllerBase
             return Unauthorized(new { message = ex.Message });
         }
     }
-
-    [Authorize]
+    
     [HttpPost("change-password")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
