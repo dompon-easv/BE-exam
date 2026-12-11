@@ -13,7 +13,7 @@ namespace api.Controllers;
 public class ContractsController(IContractService contractService) : ControllerBase
 {
     [HttpGet(nameof(GetContracts))]
-    [Authorize]
+    //Authorize here would be redundant - we have one ot top of the class already
     public async Task<ActionResult<List<ContractResponseDto>>> GetContracts([FromQuery] Guid? userId)
     {
         var rawClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);

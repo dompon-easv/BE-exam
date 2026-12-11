@@ -25,4 +25,9 @@ public interface IHolidayRequestService
         Guid requestId,
         Guid callerid,
         CancellationToken ct = default);
+    
+    Task<List<TeamCalendarEntryDto>> GetTeamCalendarAsync(
+        DateOnly? from,
+        DateOnly? to,
+        CancellationToken ct = default);
 }

@@ -102,7 +102,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
     }
 
     [Fact]
-    public async Task EmployeeRole_CanReadClosedDaysAndUsers_ForbiddenPreset()
+    public async Task EmployeeRole_CanReadClosedDays_ForbiddenPresetAndUsers()
     {
         using var client = CreateClient();
         var token = await LoginAsAsync(client, "anna.jensen@businessesbjerg.dk");
@@ -114,7 +114,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
             new UpsertClosedDayDto(new DateOnly(2027, 5, 1), "Test Closed Day"));
         
         Assert.Equal(HttpStatusCode.OK, closedDaysResponse.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, usersResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, usersResponse.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, createClosedDayResponse.StatusCode);
     }
 
