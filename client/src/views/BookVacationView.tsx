@@ -105,15 +105,48 @@ function buildWorkingDays(
     return days;
 }
 
+function getOneWeekHours(
+    contracts: ContractResponseDto[],
+    dateStr?: string
+): number {
+    const activeContract = dateStr
+        ? contracts.find(
+        (c) =>
+            (!c.validFrom || c.validFrom <= dateStr) &&
+            (!c.validTo || c.validTo >= dateStr)
+    ) ?? contracts[0]
+        : contracts[0];
+
+    if (activeContract?.workSchedules && activeContract.workSchedules.length > 0) {
+        const weeklySum = activeContract.workSchedules.reduce(
+            (sum, ws) => sum + (ws.hours ?? 0),
+            0
+        );
+        if (weeklySum > 0) return Math.round(weeklySum * 100) / 100;
+    }
+
+    return Math.round(37 * (activeContract?.fte ?? 1) * 100) / 100;
+}
+
+function isHolidayAct(periodType: string): boolean {
+    return periodType.trim().toLowerCase() === 'the holiday act';
+}
+
 function planSplitRequests(
     workingDays: WorkingDayItem[],
-    selectedPeriods: SelectablePeriod[]
+    selectedPeriods: SelectablePeriod[],
+    contracts: ContractResponseDto[]
 ): { chunks: PlannedRequestChunk[]; uncoveredDays: WorkingDayItem[] } {
     let dayIndex = 0;
     const chunks: PlannedRequestChunk[] = [];
 
     for (const period of selectedPeriods) {
-        let remaining = period.availableHours;
+        const refDate = workingDays[dayIndex]?.dateStr ?? period.usageStart;
+        const advanceAllowance = isHolidayAct(period.type)
+            ? getOneWeekHours(contracts, refDate)
+            : 0;
+
+        let remaining = period.availableHours + advanceAllowance;
         let chunkStart: string | null = null;
         let chunkEnd: string | null = null;
         let chunkHours = 0;
@@ -288,8 +321,8 @@ export function BookVacationView() {
     );
 
     const { chunks, uncoveredDays } = useMemo(
-        () => planSplitRequests(workingDays, orderedSelectedPeriods),
-        [workingDays, orderedSelectedPeriods]
+        () => planSplitRequests(workingDays, orderedSelectedPeriods, contracts),
+        [workingDays, orderedSelectedPeriods, contracts]
     );
 
     const allocationByPeriodId = useMemo(() => {
@@ -310,6 +343,16 @@ export function BookVacationView() {
 
     const hasInsufficientCoverage =
         vacationDays > 0 && (selectedPeriodIds.length === 0 || uncoveredDays.length > 0);
+
+    const usesAdvanceHours = useMemo(
+        () =>
+            !hasInsufficientCoverage &&
+            chunks.some((c) => {
+                const period = periods.find((p) => p.id === c.balanceId);
+                return period && c.hours > period.availableHours + 1e-6;
+            }),
+        [hasInsufficientCoverage, chunks, periods]
+    );
 
     const handleSubmitRequest = async () => {
         if (
@@ -464,6 +507,12 @@ export function BookVacationView() {
                                         `${formatIsoDisplay(c.startDate)} – ${formatIsoDisplay(c.endDate)} (${c.hours} hrs from ${c.periodName})`
                                 )
                                 .join(' + ')}
+                        </p>
+                    )}
+
+                    {usesAdvanceHours && (
+                        <p className="balance-helper-text">
+                            Includes advance holiday hours under The Holiday Act (up to 1 week, subject to August 31 accrual validation).
                         </p>
                     )}
 

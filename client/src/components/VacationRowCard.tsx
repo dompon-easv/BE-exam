@@ -11,13 +11,16 @@ export interface VacationItemDto {
     amount?: string;
     status: 'completed' | 'upcoming' | 'pending' | 'rejected';
     statusLabel: string;
+    canCancel?: boolean;
 }
 
 interface VacationRowCardProps {
     item: VacationItemDto;
+    onCancel?: (id: string) => void;
+    isCancelling?: boolean;
 }
 
-export function VacationRowCard({ item }: VacationRowCardProps) {
+export function VacationRowCard({ item, onCancel, isCancelling = false }: VacationRowCardProps) {
     const getStatusDotClass = (status: VacationItemDto['status']) => {
         switch (status) {
             case 'completed':
@@ -57,18 +60,28 @@ export function VacationRowCard({ item }: VacationRowCardProps) {
                     <span className="metric-label">HOURS</span>
                     <span className="metric-value">{item.hours} hrs</span>
                 </div>
-                
             </div>
 
-            {/* 4. Status Indicator */}
+            {/* 4. Status Indicator & Cancel Action */}
             <div className="vacation-status-slot">
-        <span className="status-pill">
-          <span
-              className={`status-dot ${getStatusDotClass(item.status)}`}
-              aria-hidden="true"
-          />
-          <span className="status-label-text">{item.statusLabel}</span>
-        </span>
+                <span className="status-pill">
+                    <span
+                        className={`status-dot ${getStatusDotClass(item.status)}`}
+                        aria-hidden="true"
+                    />
+                    <span className="status-label-text">{item.statusLabel}</span>
+                </span>
+
+                {item.canCancel && onCancel && (
+                    <button
+                        type="button"
+                        className="back-nav-btn"
+                        onClick={() => onCancel(item.id)}
+                        disabled={isCancelling}
+                    >
+                        {isCancelling ? 'Cancelling...' : 'Cancel'}
+                    </button>
+                )}
             </div>
         </article>
     );

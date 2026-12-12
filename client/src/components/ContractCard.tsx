@@ -8,8 +8,8 @@ export interface DaySchedule {
 export interface ContractDto {
     id: string;
     badgeLabel: string;
-    dateRange: string;  
-    fte: number;        
+    dateRange: string;
+    fte: number;
     schedule: DaySchedule[];
     validFrom?: string;
     validTo?: string;
@@ -18,9 +18,12 @@ export interface ContractDto {
 interface ContractCardProps {
     contract: ContractDto;
     onEdit?: (contract: ContractDto) => void;
+    onDelete?: (contractId: string) => void;
 }
 
-export function ContractCard({ contract, onEdit }: ContractCardProps) {
+export function ContractCard({ contract, onEdit, onDelete }: ContractCardProps) {
+    const isFutureContract = contract.badgeLabel === 'FUTURE CONTRACT';
+
     return (
         <article className="contract-card">
             {/* Header Slot (Dark Navy) */}
@@ -33,7 +36,6 @@ export function ContractCard({ contract, onEdit }: ContractCardProps) {
                     <h2 className="contract-range-text">{contract.dateRange}</h2>
                 </div>
 
-
                 {onEdit && (
                     <button
                         type="button"
@@ -45,7 +47,18 @@ export function ContractCard({ contract, onEdit }: ContractCardProps) {
                         ✏️
                     </button>
                 )}
-                
+
+                {isFutureContract && onDelete && (
+                    <button
+                        type="button"
+                        className="btn-edit-contract"
+                        onClick={() => onDelete(contract.id)}
+                        aria-label={`Delete future contract ${contract.dateRange}`}
+                        title="Delete future contract"
+                    >
+                        🗑️
+                    </button>
+                )}
             </header>
 
             {/* FTE Highlight Strip */}
@@ -63,8 +76,8 @@ export function ContractCard({ contract, onEdit }: ContractCardProps) {
                         <li key={item.day} className="schedule-row">
                             <span className="schedule-day">{item.day}</span>
                             <span className="schedule-hours">
-                {item.hours === 0 ? '0 hours' : `${item.hours} hours`}
-              </span>
+                                {item.hours === 0 ? '0 hours' : `${item.hours} hours`}
+                            </span>
                         </li>
                     ))}
                 </ul>

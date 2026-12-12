@@ -220,7 +220,15 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
         try {
             const res = await MyApi.api.holidayGetRequests({ userId: id });
             const pending = (res.data ?? [])
-                .filter((r) => String(r.status) === 'Pending' || String(r.status) === '0')
+                .filter((r) => {
+                    const status = String(r.status);
+                    return (
+                        status === 'Pending' ||
+                        status === '0' ||
+                        status === 'CancellationRequested' ||
+                        status === '3'
+                    );
+                })
                 .map((r): PendingRequestDto => {
                     const start = parseDateOnly(r.startDate);
                     const end = parseDateOnly(r.endDate);
@@ -229,9 +237,16 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
                             ? countWeekdays(start, end)
                             : Math.max(1, Math.round((r.hoursDeducted ?? 0) / 7.4));
 
+                    const status = String(r.status);
+                    const isCancellation =
+                        status === 'CancellationRequested' || status === '3';
+                    const formattedRange = formatRequestDateRange(r.startDate, r.endDate);
+
                     return {
                         id: r.id ?? '',
-                        dates: formatRequestDateRange(r.startDate, r.endDate),
+                        dates: isCancellation
+                            ? `Cancellation request: ${formattedRange}`
+                            : formattedRange,
                         submittedDate: formatSubmittedDate(r.createdAt),
                         durationDays,
                         hours: Math.round((r.hoursDeducted ?? 0) * 100) / 100,
@@ -390,6 +405,18 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
         }
     };
 
+    const handleDeleteContract = async (contractId: string) => {
+        if (!window.confirm('Delete this future contract?')) {
+            return;
+        }
+        try {
+            await MyApi.api.contractsDeleteContract({ id: contractId });
+            await Promise.all([loadContracts(), loadHolidayPeriods()]);
+        } catch (err) {
+            showApiError(err, 'Failed to delete contract.');
+        }
+    };
+
     return (
         <div className="profile-page-wrapper">
             <main className="profile-container">
@@ -499,6 +526,7 @@ export function EmployeeProfileView({ role }: EmployeeProfileViewProps) {
                                 key={contract.id}
                                 contract={contract}
                                 onEdit={isSystemOwner ? handleOpenEditContract : undefined}
+                                onDelete={isSystemOwner ? handleDeleteContract : undefined}
                             />
                         ))}
                     </div>
