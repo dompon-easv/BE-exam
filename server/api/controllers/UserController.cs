@@ -12,7 +12,8 @@ namespace api.controllers;
 [Authorize]
 public class UserController(UserService service) : ControllerBase
 {
-    [HttpGet] //removed role based authorization - everyone has to view users for the calendar
+    [HttpGet] 
+    [Authorize(Roles = $"{nameof(Role.Accountant)},{nameof(Role.SystemOwner)}")]
     [ProducesResponseType(typeof(List<UserResponseDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<List<UserResponseDto>>> GetUsers()
     {
@@ -58,6 +59,7 @@ public class UserController(UserService service) : ControllerBase
     [ProducesResponseType(typeof(UserResponseDto), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)] public async Task<ActionResult<UserResponseDto>> CreateUser([FromBody] CreateUserRequestDto dto)
     {
+        //wrapped in try catch because we dont have a front end helper
         try
         {
             var createdUser = await service.CreateUserAsync(dto);

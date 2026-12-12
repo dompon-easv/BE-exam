@@ -8,7 +8,7 @@ namespace api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = $"{nameof(Role.Accountant)}, {nameof(Role.SystemOwner)}")]
+[Authorize(Roles = nameof(Role.Accountant))] // only accountant is allowed to transfer days
 public class HolidayTransferController(IHolidayTransferService transferService) : ControllerBase
 {
     [HttpPost]

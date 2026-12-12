@@ -35,7 +35,7 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
         return Ok(balance);
         
     }
-
+    [Authorize(Roles = nameof(Role.Employee))]
     [HttpPost("requests")]
     public async Task<ActionResult<HolidayRequestResponseDto>> CreateRequest(
         [FromBody] CreateHolidayRequestDto dto,
@@ -79,6 +79,7 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
         return Ok(updated);
     }
 
+    [Authorize(Roles = nameof(Role.Employee))]
     [HttpPatch("requests/{id:guid}/cancel")]
     public async Task<ActionResult<HolidayRequestResponseDto>> CancelRequest(
         Guid id,
@@ -97,9 +98,28 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
         [FromQuery] Guid? userId,
         CancellationToken ct)
     {
-        // removed security measure - all employees have to view all team's requests for the calendar
-        var requests = await requestService.GetRequestsAsync(userId, ct);
+        var rawClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(rawClaim, out var callerId))
+            return Unauthorized();
+
+        var isManager = User.IsInRole(nameof(Role.SystemOwner)) || User.IsInRole(nameof(Role.Accountant));
+
+        if (!isManager && userId.HasValue && userId.Value != callerId)
+            return Forbid();
+
+        var targetUserId = isManager ? userId : callerId;
+        var requests = await requestService.GetRequestsAsync(targetUserId, ct);
         return Ok(requests);
+    }
+
+    [HttpGet("calendar")]
+    public async Task<ActionResult<List<TeamCalendarEntryDto>>> GetTeamCalendar(
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        CancellationToken ct)
+    {
+        var entries = await requestService.GetTeamCalendarAsync(from, to, ct);
+        return Ok(entries);
     }
 
 }
