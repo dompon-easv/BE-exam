@@ -205,13 +205,64 @@ public class HolidayCalculatorTests
     [InlineData(0, 20)]
     [InlineData(37, 0)]
     [InlineData(-5, 20)]
-    public void CalculateScheduleConversionDelta_NonPOsitiveWeeklyHours_ThrowsArgumentOutOfRange(
+    public void CalculateScheduleConversionDelta_NonPositiveWeeklyHours_ThrowsArgumentOutOfRange(
         decimal oldWeekly,
         decimal newWeekly)
     {
         //weekly hours must be positive 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             _sut.CalculateScheduleConversionDelta(74.00m, (decimal)oldWeekly, (decimal)newWeekly));
+    }
 
+    [Fact]
+    public void CanCoverWithDebt_SufficientBalance_ReturnsTrue()
+    {
+        //30.00h available covers 14.50h with no debts needed
+        bool allowed = _sut.CanCoverWithDebt(
+            availableHours: 30.00m,
+            hoursDeducted: 14.50m,
+            maxDebtHours: 37.00m,
+            remainingAccrualUntilPeriodEnd: 0.00m);
+        
+        Assert.True(allowed);
+    }
+
+    [Fact]
+    public void CanCoverDebt_WithinOneWeekAndNonNegativeOnAug31_ReturnsTrue()
+    {
+        //10.00h -37.00h = -27.00h( within 37.00h debt cap) and -27.00h + 60.00h remaining >= 0 on Aug 31
+        bool allowed = _sut.CanCoverWithDebt(
+            availableHours: 10.00m,
+            hoursDeducted: 37.00m,
+            maxDebtHours: 37.00m,
+            remainingAccrualUntilPeriodEnd: 60.00m);
+        
+        Assert.True(allowed);
+    }
+
+    [Fact]
+    public void CanCoverWithDebt_ExceedsOneWeekDebtCap_ReturnsFalse()
+    {
+        //10.00h - 52.00h = -42.00h ( exceeds 37h max 1-week, even Aug 31 would be positive)
+        bool allowed = _sut.CanCoverWithDebt(
+            availableHours: 10.00m,
+            hoursDeducted: 52.00m,
+            maxDebtHours: 37.00m,
+            remainingAccrualUntilPeriodEnd: 100.00m);
+        
+        Assert.False(allowed);
+    }
+
+    [Fact]
+    public void CanCoverWithDebt_WithinDebtCapButNegativeOnAug31_ReturnsFalse()
+    {
+        //0.00h - 30.00h = -30.00h ,but 15.50h accrues before Aug 31 -> -14.5h < 0
+        bool allowed = _sut.CanCoverWithDebt(
+            availableHours: 00.00m,
+            hoursDeducted: 30.00m,
+            maxDebtHours: 37.00m,
+            remainingAccrualUntilPeriodEnd: 14.50m);
+        
+        Assert.False(allowed);
     }
 }

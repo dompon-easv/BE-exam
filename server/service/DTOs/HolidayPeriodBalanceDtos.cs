@@ -10,8 +10,9 @@ public record HolidayPeriodBalanceDto(
     decimal TotalAccruedHours,
     decimal TransferredHours, // positive or negative
     decimal UsedHours, // approved and pending together
-    decimal AvailableHours // accrued + transferred - used
-);
+    decimal AvailableHours, // accrued + transferred - used
+bool IsProjected = false
+    );
 
 public record HolidayBalanceResponseDto(
     Guid UserId,

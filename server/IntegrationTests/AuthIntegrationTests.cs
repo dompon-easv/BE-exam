@@ -102,7 +102,7 @@ public class AuthIntegrationTests(CustomWebApplicationFactory factory) :IClassFi
     }
 
     [Fact]
-    public async Task EmployeeRole_CanReadClosedDays_ForbiddenUsersAndPreset()
+    public async Task EmployeeRole_CanReadClosedDays_ForbiddenPresetAndUsers()
     {
         using var client = CreateClient();
         var token = await LoginAsAsync(client, "anna.jensen@businessesbjerg.dk");

@@ -1,9 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { MyApi } from "../api/client";
+import { MyApi, showApiError } from '../api/client';
 import type { ClosedDayDto } from '../api/Api';
 import '../css/view.css';
-
-
 
 interface ClosedDaysCardProps {
     closedDays?: ClosedDayDto[];
@@ -19,6 +17,11 @@ export function ClosedDaysCard({ closedDays = [], loading = false, onRefresh }: 
     const [manualDate, setManualDate] = useState('');
     const [isAdding, setIsAdding] = useState(false);
 
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [editName, setEditName] = useState('');
+    const [editDate, setEditDate] = useState('');
+    const [isUpdating, setIsUpdating] = useState(false);
+
     const handleSyncHolidays = async () => {
         const yearNum = parseInt(syncYear, 10);
         if (!yearNum || yearNum < 2000 || yearNum > 2100) {
@@ -31,8 +34,8 @@ export function ClosedDaysCard({ closedDays = [], loading = false, onRefresh }: 
             const res = await MyApi.api.presetsSyncHolidays({ year: yearNum, countryCode: 'DK' });
             alert(`Synchronized ${res.data} Danish bank holidays for ${yearNum}.`);
             onRefresh?.();
-        } catch (err: any) {
-            alert(err?.detail || err?.title || 'Holiday sync failed.');
+        } catch (err) {
+            showApiError(err, 'Holiday sync failed.');
         } finally {
             setIsSyncing(false);
         }
@@ -40,21 +43,55 @@ export function ClosedDaysCard({ closedDays = [], loading = false, onRefresh }: 
 
     const handleCreateManualDay = async (e: FormEvent) => {
         e.preventDefault();
-        if (!manualName || !manualDate) return;
+        if (!manualName.trim() || !manualDate) return;
 
         try {
             setIsAdding(true);
             await MyApi.api.presetsCreateClosedDay({
-                name: manualName,
+                name: manualName.trim(),
                 date: manualDate,
             });
             setManualName('');
             setManualDate('');
             onRefresh?.();
-        } catch (err: any) {
-            alert(err?.detail || err?.title || 'Failed to add closed day.');
+        } catch (err) {
+            showApiError(err, 'Failed to add closed day.');
         } finally {
             setIsAdding(false);
+        }
+    };
+
+    const handleStartEdit = (day: ClosedDayDto) => {
+        if (!day.id) return;
+        setEditingId(day.id);
+        setEditName(day.name ?? '');
+        setEditDate(day.date ?? '');
+    };
+
+    const handleCancelEdit = () => {
+        setEditingId(null);
+        setEditName('');
+        setEditDate('');
+    };
+
+    const handleSaveEdit = async (id?: string) => {
+        if (!id || !editName.trim() || !editDate || isUpdating) return;
+
+        try {
+            setIsUpdating(true);
+            await MyApi.api.presetsUpdateClosedDay(
+                {
+                    name: editName.trim(),
+                    date: editDate,
+                },
+                { id }
+            );
+            handleCancelEdit();
+            onRefresh?.();
+        } catch (err) {
+            showApiError(err, 'Failed to update closed day.');
+        } finally {
+            setIsUpdating(false);
         }
     };
 
@@ -62,9 +99,12 @@ export function ClosedDaysCard({ closedDays = [], loading = false, onRefresh }: 
         if (!id) return;
         try {
             await MyApi.api.presetsDeleteClosedDay({ id });
+            if (editingId === id) {
+                handleCancelEdit();
+            }
             onRefresh?.();
-        } catch (err: any) {
-            alert(err?.detail || err?.title || 'Failed to delete closed day.');
+        } catch (err) {
+            showApiError(err, 'Failed to delete closed day.');
         }
     };
 
@@ -150,26 +190,92 @@ export function ClosedDaysCard({ closedDays = [], loading = false, onRefresh }: 
                                     </tr>
                                     </thead>
                                     <tbody>
-                                    {closedDays.map((day) => (
-                                        <tr key={day.id}>
-                                            <td className="preset-label-cell">{day.date}</td>
-                                            <td className="preset-value-cell">{day.name}</td>
-                                            <td className="preset-value-cell">
-                                                {day.isManual ? 'Company Day Off' : 'Public Holiday'}
-                                            </td>
-                                            <td className="preset-action-cell">
-                                                <button
-                                                    type="button"
-                                                    className="btn-edit-contract"
-                                                    onClick={() => handleDeleteClosedDay(day.id)}
-                                                    title={`Remove ${day.name}`}
-                                                    aria-label={`Remove ${day.name}`}
-                                                >
-                                                    🗑️
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {closedDays.map((day) => {
+                                        const isEditing = editingId === day.id;
+
+                                        return (
+                                            <tr key={day.id}>
+                                                <td className="preset-label-cell">
+                                                    {isEditing ? (
+                                                        <input
+                                                            type="date"
+                                                            className="field-input"
+                                                            value={editDate}
+                                                            onChange={(e) => setEditDate(e.target.value)}
+                                                            required
+                                                        />
+                                                    ) : (
+                                                        day.date
+                                                    )}
+                                                </td>
+                                                <td className="preset-value-cell">
+                                                    {isEditing ? (
+                                                        <input
+                                                            type="text"
+                                                            className="field-input"
+                                                            value={editName}
+                                                            onChange={(e) => setEditName(e.target.value)}
+                                                            required
+                                                        />
+                                                    ) : (
+                                                        day.name
+                                                    )}
+                                                </td>
+                                                <td className="preset-value-cell">
+                                                    {day.isManual ? 'Company Day Off' : 'Public Holiday'}
+                                                </td>
+                                                <td className="preset-action-cell">
+                                                    {isEditing ? (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                className="btn-edit-contract"
+                                                                onClick={() => handleSaveEdit(day.id)}
+                                                                disabled={isUpdating || !editName.trim() || !editDate}
+                                                                title="Save changes"
+                                                                aria-label="Save changes"
+                                                            >
+                                                                ✓
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="btn-edit-contract"
+                                                                onClick={handleCancelEdit}
+                                                                disabled={isUpdating}
+                                                                title="Cancel editing"
+                                                                aria-label="Cancel editing"
+                                                            >
+                                                                ✕
+                                                            </button>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            {day.isManual && (
+                                                                <button
+                                                                    type="button"
+                                                                    className="btn-edit-contract"
+                                                                    onClick={() => handleStartEdit(day)}
+                                                                    title={`Edit ${day.name}`}
+                                                                    aria-label={`Edit ${day.name}`}
+                                                                >
+                                                                    ✏️
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                className="btn-edit-contract"
+                                                                onClick={() => handleDeleteClosedDay(day.id)}
+                                                                title={`Remove ${day.name}`}
+                                                                aria-label={`Remove ${day.name}`}
+                                                            >
+                                                                🗑️
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
                                     </tbody>
                                 </table>
                             </div>

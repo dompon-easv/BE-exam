@@ -16,6 +16,7 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
     [HttpGet("balance")]
     public async Task<ActionResult<HolidayBalanceResponseDto>> GetBalance(
         [FromQuery] Guid? userId,
+        [FromQuery] DateOnly? asOfDate,
         CancellationToken ct)
     {
         var rawClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -26,15 +27,15 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
 
         var targetUserId = userId ?? callerId;
 
-        // Security: regular employees can ONLY view their own balance
+        // employees can ONLY view their own balance
         if (targetUserId != callerId && !isManager)
             return Forbid();
 
-        var balance = await balanceService.GetBalanceAsync(targetUserId, ct);
+        var balance = await balanceService.GetBalanceAsync(targetUserId, asOfDate, ct);
         return Ok(balance);
         
     }
-
+    [Authorize(Roles = nameof(Role.Employee))]
     [HttpPost("requests")]
     public async Task<ActionResult<HolidayRequestResponseDto>> CreateRequest(
         [FromBody] CreateHolidayRequestDto dto,
@@ -77,6 +78,20 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
         var updated = await requestService.ReviewRequestAsync(id, reviewerId, approve: false, ct);
         return Ok(updated);
     }
+
+    [Authorize(Roles = nameof(Role.Employee))]
+    [HttpPatch("requests/{id:guid}/cancel")]
+    public async Task<ActionResult<HolidayRequestResponseDto>> CancelRequest(
+        Guid id,
+        CancellationToken ct)
+    {
+        var rawClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(rawClaim, out var callerId))
+            return Unauthorized();
+        
+        var updated = await requestService.RequestCancellationAsync(id, callerId, ct);
+        return Ok(updated);
+    }
     
     [HttpGet("requests")]
     public async Task<ActionResult<List<HolidayRequestResponseDto>>> GetRequests(
@@ -95,6 +110,16 @@ public class HolidayController(IHolidayBalanceService balanceService, IHolidayRe
         var targetUserId = isManager ? userId : callerId;
         var requests = await requestService.GetRequestsAsync(targetUserId, ct);
         return Ok(requests);
+    }
+
+    [HttpGet("calendar")]
+    public async Task<ActionResult<List<TeamCalendarEntryDto>>> GetTeamCalendar(
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
+        CancellationToken ct)
+    {
+        var entries = await requestService.GetTeamCalendarAsync(from, to, ct);
+        return Ok(entries);
     }
 
 }

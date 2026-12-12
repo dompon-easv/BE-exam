@@ -1,8 +1,10 @@
 import {Api} from './Api';
 
 
+
+const API_BASE_URL = process.env.BUN_PUBLIC_API_URL || 'http://localhost:5154';
 export const MyApi = new Api<string>({
-    baseUrl: 'http://localhost:5154',
+    baseUrl: API_BASE_URL,
     baseApiParams: {
         secure: true,
     },

@@ -110,6 +110,7 @@ export interface HolidayPeriodBalanceDto {
   usedHours?: number;
   /** @format decimal */
   availableHours?: number;
+  isProjected?: boolean;
 }
 
 export interface HolidayRequestResponseDto {
@@ -142,6 +143,19 @@ export interface CreateHolidayRequestDto {
   startDate?: string;
   /** @format date */
   endDate?: string;
+}
+
+export interface TeamCalendarEntryDto {
+  /** @format guid */
+  id?: string;
+  /** @format guid */
+  userId?: string;
+  employeeName?: string;
+  /** @format date */
+  startDate?: string;
+  /** @format date */
+  endDate?: string;
+  status?: HolidayRequestStatus;
 }
 
 export interface HolidayTransferResponseDto {
@@ -719,6 +733,8 @@ export class Api<
       query?: {
         /** @format guid */
         userId?: string | null;
+        /** @format date */
+        asOfDate?: string | null;
       },
       params: RequestParams = {},
     ) =>
@@ -806,6 +822,49 @@ export class Api<
       this.request<HolidayRequestResponseDto, any>({
         path: `/api/Holiday/requests/${id}/reject`,
         method: "PATCH",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Holiday
+     * @name HolidayCancelRequest
+     * @request PATCH:/api/Holiday/requests/{id}/cancel
+     * @secure
+     */
+    holidayCancelRequest: (id: string, params: RequestParams = {}) =>
+      this.request<HolidayRequestResponseDto, any>({
+        path: `/api/Holiday/requests/${id}/cancel`,
+        method: "PATCH",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Holiday
+     * @name HolidayGetTeamCalendar
+     * @request GET:/api/Holiday/calendar
+     * @secure
+     */
+    holidayGetTeamCalendar: (
+      query?: {
+        /** @format date */
+        from?: string | null;
+        /** @format date */
+        to?: string | null;
+      },
+      params: RequestParams = {},
+    ) =>
+      this.request<TeamCalendarEntryDto[], any>({
+        path: `/api/Holiday/calendar`,
+        method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,

@@ -17,4 +17,11 @@ public interface IHolidayCalculator
         decimal currentAvailableHours,
         decimal oldWeeklyHours,
         decimal newWeeklyHours);
+
+    bool CanCoverWithDebt(
+        decimal availableHours,
+        decimal hoursDeducted,
+        decimal maxDebtHours,
+        decimal remainingAccrualUntilPeriodEnd);
+    
 }

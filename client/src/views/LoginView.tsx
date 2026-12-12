@@ -30,11 +30,6 @@ export function LoginView({ onHelpClick: _onHelpClick }: LoginViewProps) {
         }
     };
 
-    const handleQuickFill = (roleKey: string) => {
-        setEmailInput(roleKey);
-        setError(null);
-    };
-
     return (
         <div className="login-page-wrapper">
             <main className="login-card-container">
@@ -78,8 +73,7 @@ export function LoginView({ onHelpClick: _onHelpClick }: LoginViewProps) {
                             <input
                                 id="login-password"
                                 type="password"
-                                className="form-input input-disabled-mock"
-                                placeholder="Not required yet"
+                                className="form-input"
                                 value={passwordInput}
                                 onChange={(e) => setPasswordInput(e.target.value)}
                             />
@@ -90,33 +84,6 @@ export function LoginView({ onHelpClick: _onHelpClick }: LoginViewProps) {
                             <span className="btn-arrow" aria-hidden="true">›</span>
                         </button>
                     </form>
-
-                    <div className="login-quick-roles">
-                        <span className="quick-roles-title">DEV QUICK-SELECT:</span>
-                        <div className="quick-roles-pills">
-                            <button
-                                type="button"
-                                className="role-pill"
-                                onClick={() => handleQuickFill('user')}
-                            >
-                                user
-                            </button>
-                            <button
-                                type="button"
-                                className="role-pill"
-                                onClick={() => handleQuickFill('accountant')}
-                            >
-                                accountant
-                            </button>
-                            <button
-                                type="button"
-                                className="role-pill"
-                                onClick={() => handleQuickFill('system_owner')}
-                            >
-                                system_owner
-                            </button>
-                        </div>
-                    </div>
                 </div>
             </main>
 
