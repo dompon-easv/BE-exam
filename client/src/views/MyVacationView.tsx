@@ -1,8 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { VacationRowCard, type VacationItemDto } from '../components/VacationRowCard';
 import { MyApi, showApiError } from '../api/client';
 import '../css/view.css';
+
+function getLocalTodayStr(): string {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
 
 function parseDateOnly(dateStr?: string): Date | null {
     if (!dateStr) return null;
@@ -33,117 +41,140 @@ function countWeekdays(start: Date, end: Date): number {
 
 function mapStatus(
     rawStatus: string | number | undefined,
+    startDateStr?: string,
     endDateStr?: string
-): { status: VacationItemDto['status']; statusLabel: string } {
+): { status: VacationItemDto['status']; statusLabel: string; canCancel: boolean } {
     const normalized = String(rawStatus ?? 'Pending');
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getLocalTodayStr();
 
     if (normalized === 'Approved' || normalized === '1') {
         const isPast = Boolean(endDateStr && endDateStr < todayStr);
+        const isFuture = Boolean(startDateStr && startDateStr > todayStr);
         return isPast
-            ? { status: 'completed', statusLabel: 'Completed' }
-            : { status: 'upcoming', statusLabel: 'Upcoming' };
+            ? { status: 'completed', statusLabel: 'Completed', canCancel: false }
+            : { status: 'upcoming', statusLabel: 'Upcoming', canCancel: isFuture };
     }
 
     if (normalized === 'Rejected' || normalized === '2') {
-        return { status: 'rejected', statusLabel: 'Rejected' };
+        return { status: 'rejected', statusLabel: 'Rejected', canCancel: false };
     }
 
     if (normalized === 'Cancelled' || normalized === '4') {
-        return { status: 'rejected', statusLabel: 'Cancelled' };
+        return { status: 'rejected', statusLabel: 'Cancelled', canCancel: false };
     }
 
     if (normalized === 'CancellationRequested' || normalized === '3') {
-        return { status: 'pending', statusLabel: 'Cancellation Pending' };
+        return { status: 'pending', statusLabel: 'Cancellation Pending', canCancel: false };
     }
 
-    return { status: 'pending', statusLabel: 'Pending Approval' };
+    return { status: 'pending', statusLabel: 'Pending Approval', canCancel: true };
 }
 
 export function MyVacationsView() {
     const navigate = useNavigate();
     const [vacations, setVacations] = useState<VacationItemDto[]>([]);
     const [loading, setLoading] = useState(true);
+    const [cancellingId, setCancellingId] = useState<string | null>(null);
 
-    useEffect(() => {
-        async function loadVacations() {
-            try {
-                setLoading(true);
-                const balanceRes = await MyApi.api.holidayGetBalance();
-                const currentUserId = balanceRes.data?.userId;
+    const loadVacations = useCallback(async () => {
+        try {
+            setLoading(true);
+            const balanceRes = await MyApi.api.holidayGetBalance();
+            const currentUserId = balanceRes.data?.userId;
 
-                const requestsRes = await MyApi.api.holidayGetRequests(
-                    currentUserId ? { userId: currentUserId } : undefined
-                );
+            const requestsRes = await MyApi.api.holidayGetRequests(
+                currentUserId ? { userId: currentUserId } : undefined
+            );
 
-                const periodTitles = new Map<string, string>();
-                for (const p of balanceRes.data?.periods ?? []) {
-                    if (p.periodId) {
-                        periodTitles.set(p.periodId, p.agreementTitle ?? 'Holiday Request');
+            const periodTitles = new Map<string, string>();
+            for (const p of balanceRes.data?.periods ?? []) {
+                if (p.periodId) {
+                    periodTitles.set(p.periodId, p.agreementTitle ?? 'Holiday Request');
+                }
+            }
+
+            const ownRequests = currentUserId
+                ? (requestsRes.data ?? []).filter((req) => req.userId === currentUserId)
+                : [];
+
+            const mapped = ownRequests.map((req): VacationItemDto => {
+                const start = parseDateOnly(req.startDate);
+                const end = parseDateOnly(req.endDate);
+
+                const monthShort = start
+                    ? start.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
+                    : '---';
+
+                let daySpan = '';
+                if (start && end) {
+                    if (start.getTime() === end.getTime()) {
+                        daySpan = `${start.getDate()}`;
+                    } else if (start.getMonth() === end.getMonth()) {
+                        daySpan = `${start.getDate()}–${end.getDate()}`;
+                    } else {
+                        const endMonth = end.toLocaleDateString('en-US', { month: 'short' });
+                        daySpan = `${start.getDate()}–${end.getDate()} ${endMonth}`;
                     }
                 }
 
-                const ownRequests = currentUserId
-                    ? (requestsRes.data ?? []).filter((req) => req.userId === currentUserId)
-                    : [];
+                const dateDetail =
+                    start && end
+                        ? `${formatFullDate(start)} – ${formatFullDate(end)}`
+                        : `${req.startDate ?? ''} – ${req.endDate ?? ''}`;
 
-                const mapped = ownRequests.map((req): VacationItemDto => {
-                    const start = parseDateOnly(req.startDate);
-                    const end = parseDateOnly(req.endDate);
+                const durationDays =
+                    start && end
+                        ? countWeekdays(start, end)
+                        : Math.max(1, Math.round((req.hoursDeducted ?? 0) / 7.4));
 
-                    const monthShort = start
-                        ? start.toLocaleDateString('en-US', { month: 'short' }).toUpperCase()
-                        : '---';
+                const { status, statusLabel, canCancel } = mapStatus(
+                    req.status,
+                    req.startDate,
+                    req.endDate
+                );
 
-                    let daySpan = '';
-                    if (start && end) {
-                        if (start.getTime() === end.getTime()) {
-                            daySpan = `${start.getDate()}`;
-                        } else if (start.getMonth() === end.getMonth()) {
-                            daySpan = `${start.getDate()}–${end.getDate()}`;
-                        } else {
-                            const endMonth = end.toLocaleDateString('en-US', { month: 'short' });
-                            daySpan = `${start.getDate()}–${end.getDate()} ${endMonth}`;
-                        }
-                    }
+                return {
+                    id: req.id ?? '',
+                    monthShort,
+                    daySpan,
+                    title:
+                        (req.balanceId && periodTitles.get(req.balanceId)) ||
+                        'Holiday Request',
+                    dateDetail,
+                    durationDays,
+                    hours: Math.round((req.hoursDeducted ?? 0) * 100) / 100,
+                    status,
+                    statusLabel,
+                    canCancel,
+                };
+            });
 
-                    const dateDetail =
-                        start && end
-                            ? `${formatFullDate(start)} – ${formatFullDate(end)}`
-                            : `${req.startDate ?? ''} – ${req.endDate ?? ''}`;
-
-                    const durationDays =
-                        start && end
-                            ? countWeekdays(start, end)
-                            : Math.max(1, Math.round((req.hoursDeducted ?? 0) / 7.4));
-
-                    const { status, statusLabel } = mapStatus(req.status, req.endDate);
-
-                    return {
-                        id: req.id ?? '',
-                        monthShort,
-                        daySpan,
-                        title:
-                            (req.balanceId && periodTitles.get(req.balanceId)) ||
-                            'Holiday Request',
-                        dateDetail,
-                        durationDays,
-                        hours: Math.round((req.hoursDeducted ?? 0) * 100) / 100,
-                        status,
-                        statusLabel,
-                    };
-                });
-
-                setVacations(mapped);
-            } catch (err) {
-                showApiError(err, 'Failed to load your holiday requests.');
-            } finally {
-                setLoading(false);
-            }
+            setVacations(mapped);
+        } catch (err) {
+            showApiError(err, 'Failed to load your holiday requests.');
+        } finally {
+            setLoading(false);
         }
-
-        loadVacations();
     }, []);
+
+    useEffect(() => {
+        loadVacations();
+    }, [loadVacations]);
+
+    const handleCancelRequest = async (requestId: string) => {
+        if (!window.confirm('Are you sure you want to cancel this holiday request?')) {
+            return;
+        }
+        try {
+            setCancellingId(requestId);
+            await MyApi.api.holidayCancelRequest(requestId);
+            await loadVacations();
+        } catch (err) {
+            showApiError(err, 'Failed to cancel holiday request.');
+        } finally {
+            setCancellingId(null);
+        }
+    };
 
     return (
         <div className="vacations-page-wrapper">
@@ -181,7 +212,12 @@ export function MyVacationsView() {
                         <p>You have not submitted any vacation requests yet.</p>
                     )}
                     {vacations.map((item) => (
-                        <VacationRowCard key={item.id} item={item} />
+                        <VacationRowCard
+                            key={item.id}
+                            item={item}
+                            onCancel={handleCancelRequest}
+                            isCancelling={cancellingId === item.id}
+                        />
                     ))}
                 </section>
             </main>
