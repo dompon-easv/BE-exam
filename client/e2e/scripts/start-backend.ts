@@ -19,7 +19,7 @@ function cleanupDatabaseFiles(): void {
 cleanupDatabaseFiles();
 
 // Resolve the .NET API project path relative to client/ (where Playwright invokes this script)
-const apiProcjectPath = resolve(process.cwd(), '/server/api/api.csproj');
+const apiProjectPath = resolve(process.cwd(), '../server/api/api.csproj');
 
 // Spawn the .NET Web API on dedicated E2E port 5155 to prevent collisions with local dev port 5154
 const backendProcess = spawn (
@@ -27,6 +27,7 @@ const backendProcess = spawn (
     [
         'run',
         '--project',
+        apiProjectPath,
         '--no-launch-profile',
         '--urls',
         'http://127.0.0.1:5155',

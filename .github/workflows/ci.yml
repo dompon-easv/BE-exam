@@ -48,12 +48,55 @@ jobs:
 
       - name: Run TypeScript typecheck and production build
         working-directory: ./client
-        run: bun run build 
-          
+        run: bun run build
+        
+  e2e-ci:
+    name: End-to-End Tests (Playwright)
+    runs-on: ubuntu-latest
+    # Run E2E only after backend unit/integration tests and frontend build pass
+    needs: [backend-ci, frontend-ci]
+
+    steps:
+      - name: Check out repository source code
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Set up Bun runtime environment
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Pre-build .NET API so Playwright webServer startup stays fast
+        run: dotnet build server/api/api.csproj
+
+      - name: Install client dependencies
+        working-directory: ./client
+        run: bun install --frozen-lockfile
+
+      - name: Install Playwright Chromium and Linux system dependencies
+        working-directory: ./client
+        run: bunx playwright install --with-deps chromium
+
+      - name: Execute Playwright E2E suite
+        working-directory: ./client
+        run: bun run test:e2e
+
+      - name: Upload Playwright HTML report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: client/playwright-report/
+          retention-days: 7
+
   deploy-backend:
     name: Deploy Backend to Fly.io
     runs-on: ubuntu-latest
-    needs: [backend-ci, frontend-ci]
+    needs: [backend-ci, frontend-ci, e2e-ci]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     concurrency:
       group: deploy-backend
@@ -76,7 +119,7 @@ jobs:
   deploy-frontend:
     name: Deploy Frontend to Fly.io
     runs-on: ubuntu-latest
-    needs: [backend-ci, frontend-ci]
+    needs: [backend-ci, frontend-ci, e2e-ci]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     concurrency:
       group: deploy-frontend
