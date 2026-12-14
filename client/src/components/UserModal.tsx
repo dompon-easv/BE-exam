@@ -1,5 +1,6 @@
-import {useState, useEffect, use} from 'react';
+import { useState, useEffect } from 'react';
 import type { UserDto } from './UserCard';
+import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
 import '../css/modal.css';
 
 interface UserModalProps {
@@ -41,6 +42,9 @@ export function UserModal({ isOpen, userToEdit, onClose, onSave, onDeactivate }:
         }
     }, [userToEdit, isOpen]);
 
+    // Register backdrop mousedown/click handlers unconditionally before any early return (Rules of Hooks).
+    const backdropHandlers = useBackdropDismiss(onClose);
+
     if (!isOpen) return null;
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -56,10 +60,11 @@ export function UserModal({ isOpen, userToEdit, onClose, onSave, onDeactivate }:
     };
 
     return (
-        <div className="modal-backdrop" onClick={onClose} role="presentation">
+        // Spread onMouseDown and onClick so only direct backdrop clicks dismiss the modal
+        <div className="modal-backdrop" {...backdropHandlers} role="presentation">
+            {/* stopPropagation is unnecessary because e.target === e.currentTarget ignores child events */}
             <div
                 className="modal-card"
-                onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="modal-title"

@@ -1,6 +1,7 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { MyApi } from "../api/client";
 import type { VacationAgreementResponseDto } from '../api/Api';
+import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
 import '../css/view.css';
 
 
@@ -100,6 +101,10 @@ export function PresetModal({ isOpen, agreement, onClose, onSuccess }: PresetMod
         setError(null);
     }, [agreement, isOpen]);
 
+    // Register backdrop mousedown/click handlers unconditionally before any early return (Rules of Hooks).
+    // Pass submitting as disabled so backdrop clicks cannot dismiss while a save request is in flight.
+    const backdropHandlers = useBackdropDismiss(onClose, submitting);
+
     if (!isOpen) return null;
 
     const handleSubmit = async (e: FormEvent) => {
@@ -145,8 +150,10 @@ export function PresetModal({ isOpen, agreement, onClose, onSuccess }: PresetMod
     };
 
     return (
-        <div className="contract-modal-backdrop" onClick={onClose}>
-            <div className="contract-modal-card" onClick={(e) => e.stopPropagation()}>
+        // Spread onMouseDown and onClick so only direct backdrop clicks dismiss the modal
+        <div className="contract-modal-backdrop" {...backdropHandlers}>
+            {/* stopPropagation is unnecessary because e.target === e.currentTarget ignores child events */}
+            <div className="contract-modal-card">
                 <button
                     type="button"
                     className="contract-modal-close"
