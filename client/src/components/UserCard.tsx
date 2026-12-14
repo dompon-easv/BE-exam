@@ -40,7 +40,7 @@ export function UserCard({ user, onOpenProfile }: UserCardProps) {
                     <div className="user-info-text">
                         <span className="user-role-label">{user.role}</span>
                         <div className="user-name-row">
-                            <h3 className="user-name-heading">{user.fullName}</h3>
+                            <h2 className="user-name-heading">{user.fullName}</h2>
                         </div>
                     </div>
                 </div>

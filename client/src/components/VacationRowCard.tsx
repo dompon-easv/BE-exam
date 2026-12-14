@@ -46,7 +46,7 @@ export function VacationRowCard({ item, onCancel, isCancelling = false }: Vacati
 
             {/* 2. Main Vacation Information */}
             <div className="vacation-main-info">
-                <h3 className="vacation-item-title">{item.title}</h3>
+                <h2 className="vacation-item-title">{item.title}</h2>
                 <p className="vacation-date-range">{item.dateDetail}</p>
             </div>
 

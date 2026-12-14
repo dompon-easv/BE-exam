@@ -4,7 +4,7 @@
 #
 
 app = 'be-exam-frontend'
-primary_region = 'fra'
+primary_region = 'arn'
 
 [build]
   dockerfile = 'Dockerfile'

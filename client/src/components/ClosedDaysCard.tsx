@@ -112,7 +112,7 @@ export function ClosedDaysCard({ closedDays = [], loading = false, onRefresh }: 
         <article className="holiday-card">
             <div className="holiday-card-header">
                 <span className="holiday-card-label">CALENDAR & CLOSURES</span>
-                <h3 className="holiday-card-title">Public Holidays & Days Off</h3>
+                <h2 className="holiday-card-title">Public Holidays & Days Off</h2>
             </div>
 
             <div className="holiday-card-body">
