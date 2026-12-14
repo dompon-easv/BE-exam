@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { MainLayout } from './layouts/MainLayout';
 import { LoginView } from './views/LoginView';
+import { ChangePasswordView } from './views/ChangePasswordView';
 import { MyVacationBank } from './views/MyVacationBank';
 import { BookVacationView } from './views/BookVacationView';
 import { MyVacationsView } from './views/MyVacationView';
@@ -16,7 +17,7 @@ import {useAuth} from "@/auth/AuthProvider.tsx";
 
 function AppRoutes() {
     const navigate = useNavigate();
-    const {user : currentUser, logout} = useAuth()
+    const { user: currentUser, mustChangePassword, logout } = useAuth();
     
     const isManagementRole = (role: string) =>
         role === 'Accountant' || role === 'SystemOwner';
@@ -33,6 +34,12 @@ function AppRoutes() {
                 <>
                     <Route path="/login" element={<LoginView />} />
                     <Route path="*" element={<Navigate to="/login" replace />} />
+                </>
+            ) : mustChangePassword ? (
+                /* First-Login / Reset Flow: Block all portal routes until password is updated */
+                <>
+                    <Route path="/change-password" element={<ChangePasswordView />} />
+                    <Route path="*" element={<Navigate to="/change-password" replace />} />
                 </>
             ) : (
                 /* Authenticated Flow: Persistent MainLayout holding NavBar + Views */

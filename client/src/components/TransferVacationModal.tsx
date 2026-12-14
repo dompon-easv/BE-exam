@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
 import '../css/modal.css';
 
 export interface VacationPeriodOption {
@@ -44,6 +45,10 @@ export function TransferVacationModal({
         const initialHours = Math.min(defaultFrom.hoursAvailable, legalMaxHours);
         setHoursInput(initialHours > 0 ? String(Math.round(initialHours * 100) / 100) : '');
     }, [isOpen, periods, legalMaxHours]);
+
+    // Register backdrop mousedown/click handlers unconditionally before any early return (Rules of Hooks).
+    // Pass isSubmitting as disabled so backdrop clicks cannot dismiss while transfer is in flight.
+    const backdropHandlers = useBackdropDismiss(onClose, isSubmitting);
 
     if (!isOpen) return null;
 
@@ -92,14 +97,15 @@ export function TransferVacationModal({
     };
 
     return (
+        // Spread onMouseDown and onClick so only direct backdrop clicks dismiss the modal
         <div
             className="transfer-modal-backdrop"
-            onClick={isSubmitting ? undefined : onClose}
+            {...backdropHandlers}
             role="presentation"
         >
+            {/* stopPropagation is unnecessary because e.target === e.currentTarget ignores child events */}
             <div
                 className="transfer-modal-card"
-                onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="transfer-modal-title"
