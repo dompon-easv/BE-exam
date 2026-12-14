@@ -19,14 +19,11 @@ During development, we used a local SQLite database (db.db) with sample data inj
 - **Vacation Details (`vacation_details`):** Specifies the granular accrual parameters (`unit` and `rate`) of each policy via `agreement_id`. Day, month, and year-offset columns (`earning_start_day`, `earning_start_month`, `earning_end_day`, `earning_end_month`, `earning_end_offset`, and the corresponding `usage_*` columns) are separated to avoid hard-coded calendar years, allowing the table to serve as a recurring policy template. Additionally, `valid_from` and `valid_to` dates version policy parameters over time without corrupting historical calculations.
 - **Holiday Periods & Ledger Entries (`holiday_periods`, `holiday_ledger_entries`):** Implements an event-sourced ledger instead of static balance snapshots. Each `holiday_periods` record defines the `earning_start`–`earning_end` and `usage_start`–`usage_end` window for a specific user (`user_id`) and policy (`agreement_id`), while `holiday_ledger_entries` records individual hour movements (`entry_type`, `year`, `month`, `hours`, and `created_at`) linked via `holiday_period_id`. During development, updating accrued hours via a monthly background timer was evaluated and rejected because Fly.io free-tier containers sleep when inactive—a scheduled worker on the 1st of the month would be missed whenever the container is asleep. Instead, accruals and deductions are recorded as ledger entries and summed dynamically on demand.
 - **Holiday Requests (`holiday_requests`):** Tracks holiday requests submitted by an employee (`user_id`) against a specific holiday period (`balance_id`). Alongside `start_date`, `end_date`, `hours_deducted`, and whether the leave counts toward the statutory main holiday (`is_main_holiday`), each record tracks its `status` across its lifecycle (submission, review, and potential cancellation) together with audit metadata (`created_at`, `reviewed_by_id`, and `reviewed_at`).
-- **Holiday Transfer Requests (`holiday_transfer_requests`):** Tracks requests by an employee (`user_id`) to transfer unused vacation `hours` (such as the statutory 5th holiday week) from one holiday period (`from_balance_id`) into the next consecutive period (`to_balance_id`), recording review `status` alongside `created_at`, `reviewed_by_id`, and `reviewed_at` audit fields[cite: 3].
+- **Holiday Transfer Requests (`holiday_transfer_requests`):** Tracks requests by an employee (`user_id`) to transfer unused vacation `hours` (such as the statutory 5th holiday week) from one holiday period (`from_balance_id`) into the next consecutive period (`to_balance_id`), recording review `status` alongside `created_at`, `reviewed_by_id`, and `reviewed_at` audit fields.
 
 ---
 
 ## 2. Business Logic
-
-
-*## Business Logic
 
 The domain layer implements the rules of the Danish Holiday Act (*Ferieloven*) alongside company-specific policies such as the KL Agreement (*6th Week*), handling accrual calculations, work-schedule deductions, request lifecycles, and period-to-period transfers.
 
@@ -110,12 +107,12 @@ After discussing the needs with the company representative, we made a decision t
 
 ## 5. Deployment
 
-The application is deployed as two separate services on **Fly.io** in the Frankfurt (`fra`) region, backed by a managed PostgreSQL database and an automated CI/CD pipeline in GitHub Actions:
+The application is deployed as two separate services on **Fly.io** in the Stockholm (`arn`) region, backed by a managed PostgreSQL database and an automated CI/CD pipeline in GitHub Actions:
 
 - **Frontend:** https://be-exam-frontend.fly.dev/
 - **Backend API:** https://be-exam-backend.fly.dev/
 
-**Separate Frontend & Backend Services:** Splitting the client and API into two independent services allows each part of the stack to be built, configured, and deployed separately over HTTPS.
+- **Separate Frontend & Backend Services:** Splitting the client and API into two independent services allows each part of the stack to be built, configured, and deployed separately over HTTPS.
 - **Automatic Sleep & Wake:** To stay within free-tier hosting limits, the Fly.io containers automatically stop when there is no traffic and start back up when a new request arrives. This directly shaped our architecture—using stateless JWTs instead of in-memory sessions and calculating balances dynamically instead of relying on background timers.
 - **Containerized Builds & Health Checks:** Both services are packaged with Docker. The frontend is compiled into static production files with the backend API URL configured at build time, while the .NET backend exposes a `/health` endpoint so Fly.io can verify that the API is running before routing traffic to it.
 
@@ -133,9 +130,86 @@ Every push and pull request targeting `dev` or `master` triggers a multi-stage G
 1. **Backend & Frontend CI (Parallel):** `backend-ci` restores, builds, and runs the .NET 10 unit and integration test suite in `Release` configuration, while `frontend-ci` installs dependencies with Bun (`--frozen-lockfile`) and runs TypeScript compilation and the production bundle build.
 2. **End-to-End Verification (`e2e-ci`):** Once both build jobs pass, the pipeline pre-builds the .NET API, installs Playwright Chromium, and runs the full browser E2E suite (`bun run test:e2e`) against an isolated test database. If any test fails, the HTML Playwright report is uploaded as a build artifact for debugging.
 3. **Automated Production Deployment:** On pushes to `master`, once `backend-ci`, `frontend-ci`, and `e2e-ci` all succeed, `deploy-backend` and `deploy-frontend` deploy both apps to Fly.io via `flyctl deploy --remote-only` using repository secrets (`FLY_API_TOKEN_BACKEND` and `FLY_API_TOKEN_FRONTEND`) and concurrency locks to prevent overlapping releases.
+
+### Local Setup & Running Tests
+
+#### Prerequisites
+- **.NET 10 SDK** (`10.0.x`)
+- **Bun** (latest)
+
+#### 1. Run the Backend (.NET 10 API)
+From the repository root, start the API using the local SQLite database (`db.db`), which is created and seeded automatically in `Development` mode:
+
+```bash
+dotnet run --project server/api/api.csproj
+```
+
+- API base URL: `http://localhost:5154`
+- Swagger UI: `http://localhost:5154/swagger`
+- Health check: `http://localhost:5154/health`
+
+#### 2. Run the Frontend (React + TypeScript)
+In a separate terminal, install dependencies and start the Bun dev server:
+
+```bash
+cd client && bun install && bun run dev
+```
+
+- Frontend URL: `http://localhost:3000`
+
+#### 3. Regenerate the TypeScript API Client (Optional)
+With the backend running on `http://localhost:5154`, regenerate `client/src/api/Api.ts` from the live OpenAPI specification:
+
+```bash
+cd client && bun run gen:tsapi
+```
+
+#### 4. Run Automated Tests
+- **Backend Unit & Integration Tests:**
+  ```bash
+  dotnet test BE-exam.slnx --configuration Release
+  ```
+- **End-to-End Tests (Playwright):** Install Chromium once, then run the suite (Playwright starts an isolated backend and frontend automatically):
+  ```bash
+  cd client && bunx playwright install chromium && bun run test:e2e
+  ```
+
 ---
 
-## 6 Lighthouse
+## 6. Lighthouse & Sustainability
+
+To evaluate frontend quality, accessibility, and software sustainability, we ran **Google Lighthouse** audits against the deployed production frontend (`https://be-exam-frontend.fly.dev/`) before and after targeted refactoring (PR `#89`).
+
+### Audit Results
+
+| Category | Before | After | Change |
+| :--- | :---: | :---: | :---: |
+| **Performance** | 100 | 99* | -1 |
+| **Accessibility** | 92 | 100 | +8 |
+| **Best Practices** | 100 | 100 | 0 |
+| **SEO** | 82 | 100 | +18 |
+
+*\*The 1-point shift in Performance (`100` to `99`) reflects normal live-network and Time to First Byte (TTFB) variance between runs on Fly.io's auto-sleep containers and remains well within Lighthouse's optimal green range (`90–100`).*
+
+#### Before Optimization
+![Lighthouse audit before optimization](docs/images/lighthouse-before.png)
+
+#### After Optimization
+![Lighthouse audit after optimization](docs/images/lighthouse-after.png)
+
+### Key Improvements Implemented
+
+- **Accessibility (`92` $\rightarrow$ `100`):**
+  - Updated CSS palette tokens, status badges, green checkmarks (`#2d6a3e`), `--primary-salmon` (`#a84130`), and attention avatar initials (`#9e3c2c`) across light and dark navy surfaces to meet or exceed **WCAG AA (`>= 4.5:1`)** contrast ratios.
+  - Corrected skipped heading levels (`h1` $\rightarrow$ `h3` changed to `h1` $\rightarrow$ `h2`) across card and calendar components (`CalendarMonth`, `ClosedDaysCard`, `HolidayCard`, `UserCard`, `VacationRowCard`) so screen readers follow a valid document outline.
+- **SEO (`82` $\rightarrow$ `100`):**
+  - Added a descriptive `<meta name="description">` tag and updated the document `<title>` in `client/src/index.html`.
+  - Added an explicit `location = /robots.txt` rule in `client/nginx.conf` returning a valid `text/plain` response instead of falling back to the SPA `index.html`.
+- **Sustainability, Caching & Security Headers:**
+  - Configured **1-year immutable caching** (`Cache-Control: public, max-age=31536000, immutable`) for content-hashed static assets (`.js`, `.css`, `.svg`, `.png`, `.ico`, `.woff2`) while keeping `index.html` at `no-cache`, eliminating redundant downloads on repeat visits.
+  - Tuned Nginx **gzip compression** (`gzip_comp_level 6`, `gzip_min_length 1024`, `gzip_vary on`) and added baseline HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`).
+  - Removed production sourcemaps from the `bun build` script and uninstalled the unused `lucide-react` dependency to reduce build artifacts and bundle footprint.
+  - Co-located the Fly.io frontend container from Frankfurt (`fra`) to **Stockholm (`arn`)** to match the backend region, reducing cross-region network hops, lowering latency for users in Esbjerg, and running on a lower-carbon Nordic power grid.
 
 ---
 
