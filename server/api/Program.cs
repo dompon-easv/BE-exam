@@ -20,8 +20,14 @@ var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 
+// Select the database provider based on connection string format:                                                                                                            
+// 1) Empty -> default local development SQLite file (db.db).                                                                                                                 
+// 2) Starts with "Data Source=" -> isolated SQLite file (used by E2E tests).                                                                                                 
+// 3) Otherwise -> PostgreSQL (Production on Fly.io).  
 var dataOptions = string.IsNullOrWhiteSpace(connectionString)
         ? new DataOptions().UseSQLite("Data Source=db.db")
+        : connectionString.TrimStart().StartsWith("Data Source=", StringComparison.OrdinalIgnoreCase)
+        ? new DataOptions().UseSQLite(connectionString)
         : new DataOptions().UsePostgreSQL(NormalizePostgresConnectionString(connectionString));
 
 var options = new DataOptions<AppDataConnection>(dataOptions);
@@ -92,7 +98,8 @@ builder.Services.AddOpenApiDocument(document =>
         document.OperationProcessors.Add(new AspNetCoreOperationSecurityScopeProcessor("bearer"));
 });
 
-var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "https://localhost:3000,https://localhost5173").
+//default local dev use HTTP because Bun and Vite serve http locally
+var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? "http://localhost:3000,http://localhost5173").
         Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 builder.Services.AddCors(options =>
 {

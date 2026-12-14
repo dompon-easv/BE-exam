@@ -31,7 +31,7 @@ export function UserCard({ user, onOpenProfile }: UserCardProps) {
                         className="user-avatar"
                         style={{
                             backgroundColor: user.avatarBgColor || (isNeedsAttention ? '#f6e4df' : '#e6edf5'),
-                            color: user.avatarTextColor || (isNeedsAttention ? '#b75b4b' : '#3d5269'),
+                            color: user.avatarTextColor || (isNeedsAttention ? '#9e3c2c' : '#3d5269'),
                         }}
                     >
                         {user.initials}
@@ -40,7 +40,7 @@ export function UserCard({ user, onOpenProfile }: UserCardProps) {
                     <div className="user-info-text">
                         <span className="user-role-label">{user.role}</span>
                         <div className="user-name-row">
-                            <h3 className="user-name-heading">{user.fullName}</h3>
+                            <h2 className="user-name-heading">{user.fullName}</h2>
                         </div>
                     </div>
                 </div>

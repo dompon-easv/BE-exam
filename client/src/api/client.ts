@@ -1,8 +1,20 @@
 import {Api} from './Api';
 
+let envApiUrl: string | undefined;
+try {
+    envApiUrl = process.env.BUN_PUBLIC_API_URL;
+} catch {
+    envApiUrl = undefined;
+}
 
+const isE2EFrontend =
+    typeof window !== 'undefined' && window.location.port === '3001';
 
-const API_BASE_URL = process.env.BUN_PUBLIC_API_URL || 'http://localhost:5154';
+const API_BASE_URL =
+    envApiUrl || (isE2EFrontend ? 'http://127.0.0.1:5155' : 'http://localhost:5154');
+
+//const API_BASE_URL = (typeof process !== 'undefined' && process.env.BUN_PUBLIC_API_URL) ||
+  //  'http://localhost:5154';
 export const MyApi = new Api<string>({
     baseUrl: API_BASE_URL,
     baseApiParams: {
