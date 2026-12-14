@@ -37,7 +37,7 @@ export function HolidayCard({
         <article className="holiday-card">
             <header className="holiday-card-header">
                 <span className="holiday-card-label">{periodLabel}</span>
-                <h3 className="holiday-card-title">{periodRange}</h3>
+                <h2 className="holiday-card-title">{periodRange}</h2>
             </header>
 
             <div className="holiday-card-body">

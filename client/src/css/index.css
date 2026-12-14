@@ -6,14 +6,15 @@
   --nav-dark: #192636;
   --nav-border: #2d3b4d;
 
-  --primary-salmon: #dd7c6c;
-  --primary-salmon-hover: #cb6d5e;
+  --primary-salmon: #a84130;
+  --primary-salmon-hover: #9a3e2f;
+  --primary-salmon-on-dark: #f2a193;
   --primary-salmon-light: #f7e6e2;
   --primary-salmon-muted: #fdf5f2;
 
   --text-primary: #1a1e24;
-  --text-secondary: #747d88;
-  --text-muted: #a0a6af;
+  --text-secondary: #59626d;
+  --text-muted: #636b76;
   --text-light: #ffffff;
 
   --border-light: #ece7e1;

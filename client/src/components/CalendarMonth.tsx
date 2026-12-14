@@ -63,7 +63,7 @@ export function CalendarMonth({
                 </div>
                 <div className="calendar-card-title-group">
                     <span className="calendar-card-subtitle">{cardSubtitle}</span>
-                    <h3 className="calendar-card-heading">{cardTitle}</h3>
+                    <h2 className="calendar-card-heading">{cardTitle}</h2>
                 </div>
             </header>
 
