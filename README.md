@@ -12,34 +12,32 @@ During development, we used a local SQLite database (db.db) with sample data inj
 
 <img width="1660" height="3276" alt="image" src="https://github.com/user-attachments/assets/098c95b9-d78d-44d8-b12b-b21c3f51e3de" />
 
-- **Users (`users`):** Stores account details for all users regardless of role. Each employee has a dedicated row with their `role` stored as an integer enum (`Employee`, `Accountant`, or `SystemOwner`). Each account corresponds to a single role: staff members with administrative duties have two separate user accounts—a standard Employee account for managing their own holidays, and an elevated account for reviewing and managing team requests. Passwords are stored in hashed form (`password_hash`) rather than in plain text, `is_active` allows accounts to be deactivated without losing historical records, and `must_change_password` enforces a password update on initial login for newly created or reset accounts.
+- **Users (`users`):** Stores account details for all users regardless of role. Each employee has a dedicated row with their `role` stored as an integer enum (`Employee`, `Accountant`, or `SystemOwner`). Each account corresponds to a single role: staff members with administrative duties have two separate user accounts—a standard Employee account for managing their own holidays, and an elevated account for reviewing and managing team requests. Passwords are stored in hashed form (`password_hash`) rather than in plain text, `is_active` allows accounts to be deactivated without losing historical records, and `must_change_password` enforces a mandatory password update on initial login for newly created or administrator-reset accounts.
 - **Closed Days (`closed_days`):** A standalone table storing the `date` and `name` of days when the company is closed. Public holidays are fetched from an external API, while manually added company closure days are tracked via the `is_manual` boolean flag.
 - **Contracts & Work Schedules (`contracts`, `work_schedules`):** Represents a specific work schedule arrangement and `fte` (full-time equivalent) allocation for a user (`user_id`), bounded by `valid_from` and `valid_to` dates. Whenever an employee's working hours change, a new contract record is created even if no new physical employment contract was signed. Specific working days (`weekday`) and daily `hours` are defined in `work_schedules` and linked to their parent contract via `contract_id`.
 - **Vacation Agreements (`vacation_agreements`):** Defines each vacation policy (`title`)—initially the KL Agreement (*6th Week*) and the Danish Holiday Act (*Ferieloven*). The `is_mandatory` and `is_offered` flags distinguish statutory policies from optional company-wide benefits, enabling new policies or legislative updates without schema changes.
-- **Vacation Details (`vacation_details`):** Specifies the granular accrual parameters (`unit` and `rate`) of each policy via `agreement_id`. Day, month, and year-offset columns (`earning_start_day`, `earning_start_month`, `earning_end_day`, `earning_end_month`, `earning_end_offset`, and the corresponding `usage_*` columns) are separated to avoid hard-coded calendar years, allowing the table to serve as a recurring policy template. Additionally, `valid_from` and `valid_to` dates version policy parameters over time without corrupting historical calculations.
-- **Holiday Periods & Ledger Entries (`holiday_periods`, `holiday_ledger_entries`):** Implements an event-sourced ledger instead of static balance snapshots. Each `holiday_periods` record defines the `earning_start`–`earning_end` and `usage_start`–`usage_end` window for a specific user (`user_id`) and policy (`agreement_id`), while `holiday_ledger_entries` records individual hour movements (`entry_type`, `year`, `month`, `hours`, and `created_at`) linked via `holiday_period_id`. During development, updating accrued hours via a monthly background timer was evaluated and rejected because Fly.io free-tier containers sleep when inactive—a scheduled worker on the 1st of the month would be missed whenever the container is asleep. Instead, accruals and deductions are recorded as ledger entries and summed dynamically on demand.
+- **Vacation Details (`vacation_details`):** Specifies the accrual parameters (`unit` and `rate`) of each policy via `agreement_id`. Day, month, and year-offset columns (`earning_start_day`, `earning_start_month`, `earning_end_day`, `earning_end_month`, `earning_end_offset`, and the corresponding `usage_*` columns) are separated to avoid hard-coded calendar years, allowing the table to serve as a recurring policy template. Additionally, `valid_from` and `valid_to` dates version policy parameters over time without corrupting historical calculations.
+- **Holiday Periods & Ledger Entries (`holiday_periods`, `holiday_ledger_entries`):** Implements an append-only ledger instead of static balance snapshots. Each `holiday_periods` record defines the `earning_start`–`earning_end` and `usage_start`–`usage_end` window for a specific user (`user_id`) and policy (`agreement_id`), while `holiday_ledger_entries` records `MonthlyAccrual` and `ScheduleAdjustment` hour movements (`entry_type`, `year`, `month`, `hours`, and `created_at`) linked via `holiday_period_id`. During development, updating accrued hours via a monthly background timer was evaluated and rejected because Fly.io free-tier containers sleep when inactive—a scheduled worker on the 1st of the month would be missed whenever the container is asleep. Instead, accruals are materialized idempotently on demand and available balances are derived dynamically per period from ledger entries, incoming/outgoing transfers, and active holiday requests.
 - **Holiday Requests (`holiday_requests`):** Tracks holiday requests submitted by an employee (`user_id`) against a specific holiday period (`balance_id`). Alongside `start_date`, `end_date`, `hours_deducted`, and whether the leave counts toward the statutory main holiday (`is_main_holiday`), each record tracks its `status` across its lifecycle (submission, review, and potential cancellation) together with audit metadata (`created_at`, `reviewed_by_id`, and `reviewed_at`).
-- **Holiday Transfer Requests (`holiday_transfer_requests`):** Tracks requests by an employee (`user_id`) to transfer unused vacation `hours` (such as the statutory 5th holiday week) from one holiday period (`from_balance_id`) into the next consecutive period (`to_balance_id`), recording review `status` alongside `created_at`, `reviewed_by_id`, and `reviewed_at` audit fields[cite: 3].
+- **Holiday Transfer Requests (`holiday_transfer_requests`):** Tracks Accountant-initiated transfers of unused vacation `hours` (such as the statutory 5th holiday week) for an employee (`user_id`) from one holiday period (`from_balance_id`) into the next consecutive period (`to_balance_id`), recorded as `Approved` with `created_at` (nullable `reviewed_by_id` and `reviewed_at` columns are reserved in the schema for a future employee-requested approval flow).
 
 ---
 
 ## 2. Business Logic
 
-
-*## Business Logic
-
 The domain layer implements the rules of the Danish Holiday Act (*Ferieloven*) alongside company-specific policies such as the KL Agreement (*6th Week*), handling accrual calculations, work-schedule deductions, request lifecycles, and period-to-period transfers.
 
 ### Core Mechanisms
 
-- **Event-Sourced Holiday Ledger & Dynamic Forecasts:** Instead of storing mutable balance counters, the system models holiday balances through `holiday_periods` and `holiday_ledger_entries`. During a period's `earning_start`–`earning_end` window, vacation hours accrue monthly based on the agreement's `rate` scaled by the employee's active contract `fte`. Every balance-affecting event—monthly accrual, booking deduction, cancellation refund, or period transfer—is recorded as an individual ledger entry (`entry_type`). Available balances are calculated dynamically by summing these entries on demand, which also powers the **forecast mode** where employees can project their expected balance to a future date before booking.
-- **Vacation Booking & Working-Hour Deductions:** When an employee books leave between `start_date` and `end_date`, `hours_deducted` is calculated against their active `work_schedules` rather than calendar days. Weekends, non-working weekdays (for part-time schedules), and company `closed_days` (both public bank holidays and manual closures) are automatically excluded so employees are only charged for hours they were scheduled to work. Bookings are validated against the period's `usage_start`–`usage_end` window, support splitting a single continuous vacation across multiple eligible periods when one period lacks sufficient hours, and flag whether the booking counts toward the statutory main holiday (`is_main_holiday`).
+- **Holiday Ledger & Dynamic Forecasts:** Instead of storing mutable balance counters, the system models holiday balances through `holiday_periods` and `holiday_ledger_entries`. During a period's `earning_start`–`earning_end` window, vacation hours accrue monthly based on the agreement's `rate` scaled by the employee's active contract `fte`. Monthly accruals (`MonthlyAccrual`) and FTE schedule conversions (`ScheduleAdjustment`) are stored in `holiday_ledger_entries`, while available balances are computed dynamically on demand (`ledger entries + approved incoming transfers - outgoing transfers - active/pending holiday requests`), which also powers the **forecast mode** where employees can project their expected balance to a future date before booking.
+- **Vacation Booking & Working-Hour Deductions:** When an employee books leave between `start_date` and `end_date`, `hours_deducted` is calculated against their active `work_schedules` rather than calendar days. Weekends, non-working weekdays (for part-time schedules), and company `closed_days` (both public bank holidays and manual closures) are automatically excluded so employees are only charged for hours they were scheduled to work. Bookings are validated against the period's `usage_start`–`usage_end` window and support splitting a single continuous vacation across multiple eligible periods when one period lacks sufficient hours (the `is_main_holiday` column is stored in the schema and defaults to `false` pending automatic classification under *Future Opportunities* `#25`).
 - **Holiday Request Lifecycle & Cancellation Flow:** Every booking in `holiday_requests` follows a controlled state lifecycle tracked via `status` and audited with `created_at`, `reviewed_by_id`, and `reviewed_at`:
   - **`Pending`:** Created upon employee submission; hours are reserved against the target period while awaiting review.
   - **`Approved` / `Rejected`:** Reviewed by an Accountant. Rejected requests release any reserved hours, while approved requests transition into *Upcoming* (and subsequently *Completed* once the end date passes).
-  - **Cancellation Workflow:** Employees cannot unilaterally delete an approved holiday; instead, requesting cancellation flags the booking for Accountant confirmation. Once confirmed, the request is marked cancelled and a compensating ledger entry credits the deducted hours back to the employee's period.
-- **Transfer of Unused Holiday Hours (5th Week Carry-Over):** Under the Danish Holiday Act, employees earn five weeks (25 days) of statutory paid holiday per year, where the first four weeks must be used within the holiday period while unused hours from the 5th week (or optional 6th week) can be carried over rather than lost at `usage_end`. Employees submit a `holiday_transfer_requests` record specifying the `hours` to move from `from_balance_id` to `to_balance_id`. When an Accountant approves the request (`Pending` $\rightarrow$ `Approved`), paired ledger entries deduct the hours from the expiring period and credit them to the consecutive period.
+  - **Cancellation Workflow & Holiday Debt:** Employees cannot simply delete an approved holiday; instead, requesting cancellation flags the booking (`CancellationRequested`) for Accountant confirmation. Once confirmed, the request is marked `Cancelled`, automatically releasing the deducted hours back into the dynamically calculated period balance. Additionally, under the statutory agreement, employees may request holiday with up to 1 week (5 working days) of holiday debt, provided projected accruals bring the balance back to `>= 0.00` hours by the end of the earning period (August 31).
+- **Transfer of Unused Holiday Hours (5th Week Carry-Over):** Under the Danish Holiday Act, employees earn five weeks (25 days) of statutory paid holiday per year, where the first four weeks must be used within the holiday period while unused hours from the 5th week (or optional 6th week) can be carried over rather than lost at `usage_end`. Accountants have an option to transfer up to 5 days of holidays to the next period within the same holiday type.
 - **Effective-Dated Contracts & Policy Versioning:** Historical calculations are protected through `valid_from` and `valid_to` date ranges on both `contracts` and `vacation_details`. When an employee changes their working hours or `fte` mid-year, a new contract and schedule record is created so prior accruals and past bookings remain tied to the schedule active at that time. Likewise, System Owners update policy rates or rules with a future `valid_from` date without altering historical periods.
+- **FTE & Work Schedule Changes (`ScheduleAdjustment`):** Holiday balances are stored in hours while Danish holiday entitlement (*Ferieloven*) corresponds to weeks of leave under an employee's current schedule, changing working hours requires converting remaining accrued hours proportionally. Active contracts lock their `Fte`, `ValidFrom`, and `WorkSchedules` (allowing only `ValidTo` to be updated to end the current arrangement), while new contracts enforce non-overlapping date ranges and require daily schedules to sum to `Fte * 37.0` hours. When a new contract with a different `Fte` is created in `ContractService`, the system first runs accrual catch-up (`GetBalanceAsync` / `AccrueToDateAsync`) so all accruals up to that point are materialized, then calculates the proportional hour difference (`CalculateScheduleConversionDelta`) between the old and new weekly hours for every non-expired holiday period (`UsageEnd >= ValidFrom`). Any resulting delta is saved atomically alongside the new contract as a `ScheduleAdjustment` row in `holiday_ledger_entries`, keeping historical accruals intact while ensuring the employee's remaining balance reflects their new schedule.
 
 ---
 
@@ -54,7 +52,7 @@ Passwords are stored exclusively in hashed form rather than plain text, protecti
 - **One-Way Hashing (`Argon2id`):** When an account is created or updated, the backend hashes the password using **Argon2id** before writing to the `password_hash` column of the `users` table.
 - **Per-User Salting:** Each hash incorporates a cryptographically secure, random salt so identical passwords produce distinct hash values, defending against rainbow table and precomputed dictionary attacks.
 - **Authentication Verification:** During login, the backend derives the hash of the submitted password using the stored salt and verifies it against `password_hash` without ever storing or decrypting plain-text credentials.
-- **Account Lifecycle Controls:** Newly provisioned or administrator-reset accounts carry `must_change_password = true` to enforce a password update upon initial login, while deactivated accounts (`is_active = false`) are rejected at authentication without deleting historical audit records.
+- **Account Lifecycle Controls:** Newly created employees receive a unique temporary password generated via Web Crypto CSPRNG (`crypto.getRandomValues`) rather than a static default. Newly provisioned or administrator-reset accounts carry `must_change_password = true`; on login, the React client persists this flag and locks all routes to `/change-password` until the user re-authenticates with their current temporary password and rotates it via `POST /api/Auth/change-password` (re-hashing with a fresh Argon2id salt and clearing the flag atomically). Deactivated accounts (`is_active = false`) are rejected at authentication without deleting historical audit records.
 
 ### 3.2 Token-Based Authentication (JWT)
 
@@ -70,7 +68,7 @@ To prevent reliance on stateful server-side sessions—which would fail when ina
 System capabilities are divided across **three authenticated roles** (`Employee`, `Accountant`, `SystemOwner`), while **unauthenticated (`Anonymous`)** users are restricted exclusively to authenticating at `/login`:
 
 - **Employee:** Can view their personal holiday balances, forecasts, work schedules, and contract details; can submit, view, and request cancellation of their own holiday requests; and can view the team-wide vacation calendar.
-- **Accountant:** Can view team-wide vacation calendars and employee holiday profiles; can approve or reject pending holiday requests and cancellation requests; and can trigger balance transfers between holiday periods.
+- **Accountant:** Can view team-wide vacation calendars and employee holiday profiles; can manage employee contracts and work schedules; can approve or reject pending holiday requests and cancellation requests; and can trigger balance transfers between holiday periods.
 - **System Owner:** Holds administrative privileges; can manage user accounts and role assignments, reset passwords, configure contracts and work schedules, update vacation agreement policies, and manage company-closed days.
 - **Anonymous:** Unauthenticated users; restricted exclusively to accessing the login interface to authenticate.
 
@@ -110,12 +108,13 @@ After discussing the needs with the company representative, we made a decision t
 
 ## 5. Deployment
 
-The application is deployed as two separate services on **Fly.io** in the Frankfurt (`fra`) region, backed by a managed PostgreSQL database and an automated CI/CD pipeline in GitHub Actions:
+The application is deployed as two separate services on **Fly.io** in the Stockholm (`arn`) region, backed by a managed PostgreSQL database and an automated CI/CD pipeline in GitHub Actions:
 
 - **Frontend:** https://be-exam-frontend.fly.dev/
 - **Backend API:** https://be-exam-backend.fly.dev/
+- **Swagger:** https://be-exam-backend.fly.dev/swagger
 
-**Separate Frontend & Backend Services:** Splitting the client and API into two independent services allows each part of the stack to be built, configured, and deployed separately over HTTPS.
+- **Separate Frontend & Backend Services:** Splitting the client and API into two independent services allows each part of the stack to be built, configured, and deployed separately over HTTPS.
 - **Automatic Sleep & Wake:** To stay within free-tier hosting limits, the Fly.io containers automatically stop when there is no traffic and start back up when a new request arrives. This directly shaped our architecture—using stateless JWTs instead of in-memory sessions and calculating balances dynamically instead of relying on background timers.
 - **Containerized Builds & Health Checks:** Both services are packaged with Docker. The frontend is compiled into static production files with the backend API URL configured at build time, while the .NET backend exposes a `/health` endpoint so Fly.io can verify that the API is running before routing traffic to it.
 
@@ -133,13 +132,98 @@ Every push and pull request targeting `dev` or `master` triggers a multi-stage G
 1. **Backend & Frontend CI (Parallel):** `backend-ci` restores, builds, and runs the .NET 10 unit and integration test suite in `Release` configuration, while `frontend-ci` installs dependencies with Bun (`--frozen-lockfile`) and runs TypeScript compilation and the production bundle build.
 2. **End-to-End Verification (`e2e-ci`):** Once both build jobs pass, the pipeline pre-builds the .NET API, installs Playwright Chromium, and runs the full browser E2E suite (`bun run test:e2e`) against an isolated test database. If any test fails, the HTML Playwright report is uploaded as a build artifact for debugging.
 3. **Automated Production Deployment:** On pushes to `master`, once `backend-ci`, `frontend-ci`, and `e2e-ci` all succeed, `deploy-backend` and `deploy-frontend` deploy both apps to Fly.io via `flyctl deploy --remote-only` using repository secrets (`FLY_API_TOKEN_BACKEND` and `FLY_API_TOKEN_FRONTEND`) and concurrency locks to prevent overlapping releases.
+
+### Local Setup & Running Tests
+
+#### Prerequisites
+- **.NET 10 SDK** (`10.0.x`)
+- **Bun** (latest)
+
+#### 1. Run the Backend (.NET 10 API)
+From the repository root, start the API using the local SQLite database (`db.db`), which is created and seeded automatically in `Development` mode:
+
+```bash
+dotnet run --project server/api/api.csproj
+```
+
+- API base URL: `http://localhost:5154`
+- Swagger UI: `http://localhost:5154/swagger`
+- Health check: `http://localhost:5154/health`
+
+#### 2. Run the Frontend (React + TypeScript)
+In a separate terminal, install dependencies and start the Bun dev server:
+
+```bash
+cd client && bun install && bun run dev
+```
+
+- Frontend URL: `http://localhost:3000`
+
+#### 3. Regenerate the TypeScript API Client (Optional)
+With the backend running on `http://localhost:5154`, regenerate `client/src/api/Api.ts` from the live OpenAPI specification:
+
+```bash
+cd client && bun run gen:tsapi
+```
+
+#### 4. Run Automated Tests
+- **Backend Unit & Integration Tests:**
+  ```bash
+  dotnet test BE-exam.slnx --configuration Release
+  ```
+- **End-to-End Tests (Playwright):** Install Chromium once, then run the suite (Playwright starts an isolated backend and frontend automatically):
+  ```bash
+  cd client && bunx playwright install chromium && bun run test:e2e
+  ```
+
 ---
 
-## 6 Lighthouse
+## 6. Testing
+Most of the system's functionalities are broadly tested using unit, integration and end-to-end tests. We chose to use a mixed approach of TDD and test last depending on tested features. Some tests were written after implementing the simpler features like user management, contract creation, or company presets. Test driven development approach was used for all features that need more complicated calculations - accruals, transfers, requests and debts.
+- **Unit tests** To ensure the core holiday calculation rules work accurately without needing a database or running server, we wrote isolated unit tests using **xUnit** (`UnitTests`). Using parameterized test cases (`[Theory]`) alongside standard `[Fact]` checks, the suite verifies monthly accruals (for full-time, part-time, and partial-month schedules), working-hour deductions (skipping weekends, closed days, and handling mid-holiday contract changes), proportional FTE balance conversions, one-week holiday debt limits, and Danish Holiday Act period boundaries. All unit tests run automatically in GitHub Actions on every push and pull request.
+- **Integration tests** cover all functionalities, which outcome is stored in the database. Rather than mocking the data layer, the test setup runs the API in the `IntegrationTests` environment against an isolated SQLite database, checking how controllers, services, and LinqToDB queries behave together. Across dedicated test classes, the suite covers authentication and RBAC enforcement, contract and schedule changes, vacation policy presets, monthly accruals, balance forecasts, holiday request lifecycles, and period-to-period transfers. Like the unit tests, the entire integration suite runs automatically in GitHub Actions on every push and pull request.
+- **End-to-End (E2E) Tests**: To verify that the React frontend, ASP.NET Core API, and database work together properly from a user's perspective, we implemented browser-based E2E tests using Playwright. E2E tests run against a dedicated setup so they never interfere with local development data. Playwright starts the frontend on port `3001`, which automatically routes API requests to an isolated backend instance (`http://127.0.0.1:5155`) running in the `IntegrationTests` environment with its own temporary SQLite database. On startup, `DatabaseSeeder` populates deterministic test accounts for each role so every test run starts from a known state. Rather than testing isolated components, the suite exercises full user journeys through a real Chromium browser—including authentication, viewing holiday balances and schedules, submitting and reviewing holiday requests, and verifying role-based access control boundaries (ensuring `Employee` users cannot access restricted views like `/users` or administrative actions, while `Accountant` and `SystemOwner` accounts can).
 
 ---
 
-## 7. AI Disclosure
+## 7. Lighthouse & Sustainability
+
+To evaluate frontend quality, accessibility, and software sustainability, we ran **Google Lighthouse** audits against the deployed production frontend (`https://be-exam-frontend.fly.dev/`) before and after targeted refactoring (PR `#89`).
+
+### Audit Results
+
+| Category | Before | After | Change |
+| :--- | :---: | :---: | :---: |
+| **Performance** | 100 | 99* | -1 |
+| **Accessibility** | 92 | 100 | +8 |
+| **Best Practices** | 100 | 100 | 0 |
+| **SEO** | 82 | 100 | +18 |
+
+*\*The 1-point shift in Performance (`100` to `99`) reflects normal live-network and Time to First Byte (TTFB) variance between runs on Fly.io's auto-sleep containers and remains well within Lighthouse's optimal green range (`90–100`).*
+
+#### Before Optimization
+![Lighthouse audit before optimization](docs/images/lighthouse-before.png)
+
+#### After Optimization
+![Lighthouse audit after optimization](docs/images/lighthouse-after.png)
+
+### Key Improvements Implemented
+
+- **Accessibility (`92` $\rightarrow$ `100`):**
+  - Updated CSS palette tokens, status badges, green checkmarks (`#2d6a3e`), `--primary-salmon` (`#a84130`), and attention avatar initials (`#9e3c2c`) across light and dark navy surfaces to meet or exceed **WCAG AA (`>= 4.5:1`)** contrast ratios.
+  - Corrected skipped heading levels (`h1` $\rightarrow$ `h3` changed to `h1` $\rightarrow$ `h2`) across card and calendar components (`CalendarMonth`, `ClosedDaysCard`, `HolidayCard`, `UserCard`, `VacationRowCard`) so screen readers follow a valid document outline.
+- **SEO (`82` $\rightarrow$ `100`):**
+  - Added a descriptive `<meta name="description">` tag and updated the document `<title>` in `client/src/index.html`.
+  - Added an explicit `location = /robots.txt` rule in `client/nginx.conf` returning a valid `text/plain` response instead of falling back to the SPA `index.html`.
+- **Sustainability, Caching & Security Headers:**
+  - Configured **1-year immutable caching** (`Cache-Control: public, max-age=31536000, immutable`) for content-hashed static assets (`.js`, `.css`, `.svg`, `.png`, `.ico`, `.woff2`) while keeping `index.html` at `no-cache`, eliminating redundant downloads on repeat visits.
+  - Tuned Nginx **gzip compression** (`gzip_comp_level 6`, `gzip_min_length 1024`, `gzip_vary on`) and added baseline HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`).
+  - Removed production sourcemaps from the `bun build` script and uninstalled the unused `lucide-react` dependency to reduce build artifacts and bundle footprint.
+  - Co-located the Fly.io frontend container from Frankfurt (`fra`) to **Stockholm (`arn`)** to match the backend region, reducing cross-region network hops, lowering latency for users in Esbjerg, and running on a lower-carbon Nordic power grid.
+
+---
+
+## 8. AI Disclosure
 
 Generative AI tooling was utilized during development and documentation under the following parameters:
 
@@ -158,5 +242,5 @@ Generative AI tooling was utilized during development and documentation under th
     * All .css files
     * Views and Components - based on Figma mockup and populated with example data
     * DatabaseSeeder - example data with injection to database
-    * CalendarUtils.cs
+    * calendarUtils.ts
     

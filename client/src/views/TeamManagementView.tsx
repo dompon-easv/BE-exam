@@ -96,17 +96,24 @@ export function TeamManagementView({ role }: TeamManagementViewProps) {
                                       firstName,
                                       lastName,
                                       email,
+                                      password,
                                   }: {
         firstName: string;
         lastName: string;
         email: string;
+        password?: string;
     }) => {
+        if (!password || password.length < 8) {
+            alert('Temporary password must be at least 8 characters long.');
+            return;
+        }
         try {
+            // Send the SystemOwner-provided / generated temporary password instead of a hardcoded default
             await MyApi.api.userCreateUser({
                 firstName,
                 lastName,
                 email,
-                password: 'Password123!',
+                password,
                 role: Role.Employee,
             });
             await loadUsers();
