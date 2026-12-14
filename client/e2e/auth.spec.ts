@@ -43,4 +43,55 @@ test.describe('Authentication and Session Lifecycle', () => {
         await page.goto('/book');
         await expect(page).toHaveURL(/\/login$/);
     });
+
+    test('newly created employee is forced to change temporary password on first login', async ({ page }) => {
+        // SystemOwner creates a new employee using the CSPRNG-generated temporary password.
+        await loginAs(page, TEST_USERS.systemOwner);
+        await expect(page).toHaveURL(/\/users$/);
+
+        const uniqueEmail = `firstlogin.${Date.now()}@businessesbjerg.dk`;
+        const newPassword = 'RotatedPassword99!';
+
+        await page.getByRole('button', { name: 'Add employee' }).click();
+        await page.getByLabel(/FIRST NAME/i).fill('Clara');
+        await page.getByLabel(/LAST NAME/i).fill('Nissen');
+        await page.getByLabel(/EMAIL ADDRESS/i).fill(uniqueEmail);
+
+        // Read the auto-generated temporary password from the modal input before submitting.
+        const tempPasswordInput = page.getByLabel(/TEMPORARY PASSWORD/i);
+        const tempPassword = await tempPasswordInput.inputValue();
+        expect(tempPassword.length).toBeGreaterThanOrEqual(8);
+
+        await page.getByRole('dialog').getByRole('button', { name: /ADD EMPLOYEE/i }).click();
+        await expect(page.getByText('Clara Nissen')).toBeVisible();
+        await logout(page);
+
+        // Log in as the newly created employee and confirm redirect to /change-password.
+        await page.goto('/login');
+        await page.getByLabel(/EMAIL OR ROLE IDENTIFIER/i).fill(uniqueEmail);
+        await page.getByLabel(/PASSWORD/i).fill(tempPassword);
+        await page.getByRole('button', { name: /SIGN IN/i }).click();
+
+        await expect(page).toHaveURL(/\/change-password$/);
+        await expect(page.getByRole('heading', { name: 'Change Password' })).toBeVisible();
+
+        // Confirm protected routes and reloads stay locked on /change-password until rotated.
+        await page.goto('/book');
+        await expect(page).toHaveURL(/\/change-password$/);
+        await page.reload();
+        await expect(page).toHaveURL(/\/change-password$/);
+
+        // Rotate password via ChangePasswordView and verify access unlocks to MyVacationBank.
+        await page.getByLabel(/CURRENT \(TEMPORARY\) PASSWORD/i).fill(tempPassword);
+        await page.getByLabel(/NEW PASSWORD \(MIN\. 8 CHARACTERS\)/i).fill(newPassword);
+        await page.getByLabel(/CONFIRM NEW PASSWORD/i).fill(newPassword);
+        await page.getByRole('button', { name: /UPDATE PASSWORD/i }).click();
+
+        await expect(page.getByRole('heading', { name: 'Your Holiday Overview' })).toBeVisible();
+
+        // Log out and confirm the new password logs in directly without /change-password.
+        await logout(page);
+        await loginAs(page, { email: uniqueEmail, password: newPassword });
+        await expect(page.getByRole('heading', { name: 'Your Holiday Overview' })).toBeVisible();
+    });
 });                          
