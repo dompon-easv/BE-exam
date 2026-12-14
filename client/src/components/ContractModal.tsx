@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { ContractDto } from './ContractCard';
+import { useBackdropDismiss } from '../hooks/useBackdropDismiss';
 import '../css/modal.css';
 
 interface ContractModalProps {
@@ -31,6 +32,9 @@ export function ContractModal({ isOpen, contractToEdit, onClose, onSave }: Contr
         }
     }, [contractToEdit, isOpen]);
 
+    // Register backdrop mousedown/click handlers unconditionally before any early return (Rules of Hooks).
+    const backdropHandlers = useBackdropDismiss(onClose);
+
     if (!isOpen) return null;
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -53,8 +57,10 @@ export function ContractModal({ isOpen, contractToEdit, onClose, onSave }: Contr
     };
 
     return (
-        <div className="contract-modal-backdrop" onClick={onClose}>
-            <div className="contract-modal-card" onClick={(e) => e.stopPropagation()}>
+        // Spread onMouseDown and onClick so only direct backdrop clicks dismiss the modal
+        <div className="contract-modal-backdrop" {...backdropHandlers}>
+            {/* stopPropagation is unnecessary because e.target === e.currentTarget ignores child events */}
+            <div className="contract-modal-card">
                 <button type="button" className="contract-modal-close" onClick={onClose}>✕</button>
 
                 <h2>{contractToEdit ? 'Edit Contract' : 'Add Contract'}</h2>

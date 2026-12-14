@@ -12,7 +12,7 @@ During development, we used a local SQLite database (db.db) with sample data inj
 
 <img width="1660" height="3276" alt="image" src="https://github.com/user-attachments/assets/098c95b9-d78d-44d8-b12b-b21c3f51e3de" />
 
-- **Users (`users`):** Stores account details for all users regardless of role. Each employee has a dedicated row with their `role` stored as an integer enum (`Employee`, `Accountant`, or `SystemOwner`). Each account corresponds to a single role: staff members with administrative duties have two separate user accounts—a standard Employee account for managing their own holidays, and an elevated account for reviewing and managing team requests. Passwords are stored in hashed form (`password_hash`) rather than in plain text, `is_active` allows accounts to be deactivated without losing historical records, and `must_change_password` enforces a password update on initial login for newly created or reset accounts.
+- **Users (`users`):** Stores account details for all users regardless of role. Each employee has a dedicated row with their `role` stored as an integer enum (`Employee`, `Accountant`, or `SystemOwner`). Each account corresponds to a single role: staff members with administrative duties have two separate user accounts—a standard Employee account for managing their own holidays, and an elevated account for reviewing and managing team requests. Passwords are stored in hashed form (`password_hash`) rather than in plain text, `is_active` allows accounts to be deactivated without losing historical records, and `must_change_password` enforces a mandatory password update on initial login for newly created or administrator-reset accounts.
 - **Closed Days (`closed_days`):** A standalone table storing the `date` and `name` of days when the company is closed. Public holidays are fetched from an external API, while manually added company closure days are tracked via the `is_manual` boolean flag.
 - **Contracts & Work Schedules (`contracts`, `work_schedules`):** Represents a specific work schedule arrangement and `fte` (full-time equivalent) allocation for a user (`user_id`), bounded by `valid_from` and `valid_to` dates. Whenever an employee's working hours change, a new contract record is created even if no new physical employment contract was signed. Specific working days (`weekday`) and daily `hours` are defined in `work_schedules` and linked to their parent contract via `contract_id`.
 - **Vacation Agreements (`vacation_agreements`):** Defines each vacation policy (`title`)—initially the KL Agreement (*6th Week*) and the Danish Holiday Act (*Ferieloven*). The `is_mandatory` and `is_offered` flags distinguish statutory policies from optional company-wide benefits, enabling new policies or legislative updates without schema changes.
@@ -53,7 +53,7 @@ Passwords are stored exclusively in hashed form rather than plain text, protecti
 - **One-Way Hashing (`Argon2id`):** When an account is created or updated, the backend hashes the password using **Argon2id** before writing to the `password_hash` column of the `users` table.
 - **Per-User Salting:** Each hash incorporates a cryptographically secure, random salt so identical passwords produce distinct hash values, defending against rainbow table and precomputed dictionary attacks.
 - **Authentication Verification:** During login, the backend derives the hash of the submitted password using the stored salt and verifies it against `password_hash` without ever storing or decrypting plain-text credentials.
-- **Account Lifecycle Controls:** Newly provisioned or administrator-reset accounts carry `must_change_password = true` to enforce a password update upon initial login, while deactivated accounts (`is_active = false`) are rejected at authentication without deleting historical audit records.
+- **Account Lifecycle Controls:** Newly created employees receive a unique temporary password generated via Web Crypto CSPRNG (`crypto.getRandomValues`) rather than a static default. Newly provisioned or administrator-reset accounts carry `must_change_password = true`; on login, the React client persists this flag and locks all routes to `/change-password` until the user re-authenticates with their current temporary password and rotates it via `POST /api/Auth/change-password` (re-hashing with a fresh Argon2id salt and clearing the flag atomically). Deactivated accounts (`is_active = false`) are rejected at authentication without deleting historical audit records.
 
 ### 3.2 Token-Based Authentication (JWT)
 
@@ -109,12 +109,12 @@ After discussing the needs with the company representative, we made a decision t
 
 ## 5. Deployment
 
-The application is deployed as two separate services on **Fly.io** in the Frankfurt (`fra`) region, backed by a managed PostgreSQL database and an automated CI/CD pipeline in GitHub Actions:
+The application is deployed as two separate services on **Fly.io** in the Stockholm (`arn`) region, backed by a managed PostgreSQL database and an automated CI/CD pipeline in GitHub Actions:
 
 - **Frontend:** https://be-exam-frontend.fly.dev/
 - **Backend API:** https://be-exam-backend.fly.dev/
 
-**Separate Frontend & Backend Services:** Splitting the client and API into two independent services allows each part of the stack to be built, configured, and deployed separately over HTTPS.
+- **Separate Frontend & Backend Services:** Splitting the client and API into two independent services allows each part of the stack to be built, configured, and deployed separately over HTTPS.
 - **Automatic Sleep & Wake:** To stay within free-tier hosting limits, the Fly.io containers automatically stop when there is no traffic and start back up when a new request arrives. This directly shaped our architecture—using stateless JWTs instead of in-memory sessions and calculating balances dynamically instead of relying on background timers.
 - **Containerized Builds & Health Checks:** Both services are packaged with Docker. The frontend is compiled into static production files with the backend API URL configured at build time, while the .NET backend exposes a `/health` endpoint so Fly.io can verify that the API is running before routing traffic to it.
 
@@ -132,17 +132,94 @@ Every push and pull request targeting `dev` or `master` triggers a multi-stage G
 1. **Backend & Frontend CI (Parallel):** `backend-ci` restores, builds, and runs the .NET 10 unit and integration test suite in `Release` configuration, while `frontend-ci` installs dependencies with Bun (`--frozen-lockfile`) and runs TypeScript compilation and the production bundle build.
 2. **End-to-End Verification (`e2e-ci`):** Once both build jobs pass, the pipeline pre-builds the .NET API, installs Playwright Chromium, and runs the full browser E2E suite (`bun run test:e2e`) against an isolated test database. If any test fails, the HTML Playwright report is uploaded as a build artifact for debugging.
 3. **Automated Production Deployment:** On pushes to `master`, once `backend-ci`, `frontend-ci`, and `e2e-ci` all succeed, `deploy-backend` and `deploy-frontend` deploy both apps to Fly.io via `flyctl deploy --remote-only` using repository secrets (`FLY_API_TOKEN_BACKEND` and `FLY_API_TOKEN_FRONTEND`) and concurrency locks to prevent overlapping releases.
+
+### Local Setup & Running Tests
+
+#### Prerequisites
+- **.NET 10 SDK** (`10.0.x`)
+- **Bun** (latest)
+
+#### 1. Run the Backend (.NET 10 API)
+From the repository root, start the API using the local SQLite database (`db.db`), which is created and seeded automatically in `Development` mode:
+
+```bash
+dotnet run --project server/api/api.csproj
+```
+
+- API base URL: `http://localhost:5154`
+- Swagger UI: `http://localhost:5154/swagger`
+- Health check: `http://localhost:5154/health`
+
+#### 2. Run the Frontend (React + TypeScript)
+In a separate terminal, install dependencies and start the Bun dev server:
+
+```bash
+cd client && bun install && bun run dev
+```
+
+- Frontend URL: `http://localhost:3000`
+
+#### 3. Regenerate the TypeScript API Client (Optional)
+With the backend running on `http://localhost:5154`, regenerate `client/src/api/Api.ts` from the live OpenAPI specification:
+
+```bash
+cd client && bun run gen:tsapi
+```
+
+#### 4. Run Automated Tests
+- **Backend Unit & Integration Tests:**
+  ```bash
+  dotnet test BE-exam.slnx --configuration Release
+  ```
+- **End-to-End Tests (Playwright):** Install Chromium once, then run the suite (Playwright starts an isolated backend and frontend automatically):
+  ```bash
+  cd client && bunx playwright install chromium && bun run test:e2e
+  ```
+
 ---
 
-## 6. Lighthouse
-
-___
-
-## 7. Testing
+## 6. Testing
 Most of the system's functionalities are broadly tested using unit, integration and end-to-end tests. We chose to use a mixed approach of TDD and test last depending on tested features. Some tests were written after implementing the simpler features like user management, contract creation, or company presets. Test driven development approach was used for all features that need more complicated calculations - accruals, transfers, requests and debts.
 - **Unit tests** To ensure the core holiday calculation rules work accurately without needing a database or running server, we wrote isolated unit tests using **xUnit** (`UnitTests`). Using parameterized test cases (`[Theory]`) alongside standard `[Fact]` checks, the suite verifies monthly accruals (for full-time, part-time, and partial-month schedules), working-hour deductions (skipping weekends, closed days, and handling mid-holiday contract changes), proportional FTE balance conversions, one-week holiday debt limits, and Danish Holiday Act period boundaries. All unit tests run automatically in GitHub Actions on every push and pull request.
 - **Integration tests** cover all functionalities, which outcome is stored in the database. Rather than mocking the data layer, the test setup runs the API in the `IntegrationTests` environment against an isolated SQLite database, checking how controllers, services, and LinqToDB queries behave together. Across dedicated test classes, the suite covers authentication and RBAC enforcement, contract and schedule changes, vacation policy presets, monthly accruals, balance forecasts, holiday request lifecycles, and period-to-period transfers. Like the unit tests, the entire integration suite runs automatically in GitHub Actions on every push and pull request.
 - **End-to-End (E2E) Tests**: To verify that the React frontend, ASP.NET Core API, and database work together properly from a user's perspective, we implemented browser-based E2E tests using Playwright. E2E tests run against a dedicated setup so they never interfere with local development data. Playwright starts the frontend on port `3001`, which automatically routes API requests to an isolated backend instance (`http://127.0.0.1:5155`) running in the `IntegrationTests` environment with its own temporary SQLite database. On startup, `DatabaseSeeder` populates deterministic test accounts for each role so every test run starts from a known state. Rather than testing isolated components, the suite exercises full user journeys through a real Chromium browser—including authentication, viewing holiday balances and schedules, submitting and reviewing holiday requests, and verifying role-based access control boundaries (ensuring `Employee` users cannot access restricted views like `/users` or administrative actions, while `Accountant` and `SystemOwner` accounts can).
+
+---
+
+## 7. Lighthouse & Sustainability
+
+To evaluate frontend quality, accessibility, and software sustainability, we ran **Google Lighthouse** audits against the deployed production frontend (`https://be-exam-frontend.fly.dev/`) before and after targeted refactoring (PR `#89`).
+
+### Audit Results
+
+| Category | Before | After | Change |
+| :--- | :---: | :---: | :---: |
+| **Performance** | 100 | 99* | -1 |
+| **Accessibility** | 92 | 100 | +8 |
+| **Best Practices** | 100 | 100 | 0 |
+| **SEO** | 82 | 100 | +18 |
+
+*\*The 1-point shift in Performance (`100` to `99`) reflects normal live-network and Time to First Byte (TTFB) variance between runs on Fly.io's auto-sleep containers and remains well within Lighthouse's optimal green range (`90–100`).*
+
+#### Before Optimization
+![Lighthouse audit before optimization](docs/images/lighthouse-before.png)
+
+#### After Optimization
+![Lighthouse audit after optimization](docs/images/lighthouse-after.png)
+
+### Key Improvements Implemented
+
+- **Accessibility (`92` $\rightarrow$ `100`):**
+  - Updated CSS palette tokens, status badges, green checkmarks (`#2d6a3e`), `--primary-salmon` (`#a84130`), and attention avatar initials (`#9e3c2c`) across light and dark navy surfaces to meet or exceed **WCAG AA (`>= 4.5:1`)** contrast ratios.
+  - Corrected skipped heading levels (`h1` $\rightarrow$ `h3` changed to `h1` $\rightarrow$ `h2`) across card and calendar components (`CalendarMonth`, `ClosedDaysCard`, `HolidayCard`, `UserCard`, `VacationRowCard`) so screen readers follow a valid document outline.
+- **SEO (`82` $\rightarrow$ `100`):**
+  - Added a descriptive `<meta name="description">` tag and updated the document `<title>` in `client/src/index.html`.
+  - Added an explicit `location = /robots.txt` rule in `client/nginx.conf` returning a valid `text/plain` response instead of falling back to the SPA `index.html`.
+- **Sustainability, Caching & Security Headers:**
+  - Configured **1-year immutable caching** (`Cache-Control: public, max-age=31536000, immutable`) for content-hashed static assets (`.js`, `.css`, `.svg`, `.png`, `.ico`, `.woff2`) while keeping `index.html` at `no-cache`, eliminating redundant downloads on repeat visits.
+  - Tuned Nginx **gzip compression** (`gzip_comp_level 6`, `gzip_min_length 1024`, `gzip_vary on`) and added baseline HTTP security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`).
+  - Removed production sourcemaps from the `bun build` script and uninstalled the unused `lucide-react` dependency to reduce build artifacts and bundle footprint.
+  - Co-located the Fly.io frontend container from Frankfurt (`fra`) to **Stockholm (`arn`)** to match the backend region, reducing cross-region network hops, lowering latency for users in Esbjerg, and running on a lower-carbon Nordic power grid.
 
 ---
 

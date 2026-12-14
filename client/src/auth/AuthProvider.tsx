@@ -16,9 +16,13 @@ export interface AuthUser{
 interface AuthContextValue{
     token: string | null;
     user: AuthUser | null;
+    mustChangePassword: boolean;
     login: (request: LoginRequestDto) => Promise<void>;
+    completePasswordChange: () => void;
     logout: () => void;
 }
+
+const MUST_CHANGE_PASSWORD_KEY = 'mustChangePassword';
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -54,10 +58,21 @@ export function AuthProvider ({ children }: {children: ReactNode}) {
         const stored = sessionStorage.getItem('token');
             if (!stored || !parseJwtUser(stored)) {
                 sessionStorage.removeItem('token');
+                // Clear stale forced-change flag when no valid JWT exists in sessionStorage
+                sessionStorage.removeItem(MUST_CHANGE_PASSWORD_KEY);
                 return null;
             }
             MyApi.setSecurityData(stored)
             return stored;
+    });
+
+    // Persist mustChangePassword in sessionStorage so page reloads cannot bypass the password-change screen
+    const [mustChangePassword, setMustChangePassword] = useState<boolean>(() => {
+        const storedToken = sessionStorage.getItem('token');
+        if (!storedToken || !parseJwtUser(storedToken)) {
+            return false;
+        }
+        return sessionStorage.getItem(MUST_CHANGE_PASSWORD_KEY) === 'true';
     });
     
     const user = token ? parseJwtUser(token) : null;
@@ -84,19 +99,36 @@ export function AuthProvider ({ children }: {children: ReactNode}) {
         if(typeof receivedToken !== 'string' || !receivedToken) {
             throw new Error ('The server returned an invalid token.')
         }
+
+    // Store backend mustChangePassword flag alongside JWT so AppRoutes enforces password rotation
+    const requiresPasswordChange = Boolean(response.data.mustChangePassword);
+    if (requiresPasswordChange) {
+        sessionStorage.setItem(MUST_CHANGE_PASSWORD_KEY, 'true');
+    } else {
+        sessionStorage.removeItem(MUST_CHANGE_PASSWORD_KEY);
+    }
         
     sessionStorage.setItem('token',receivedToken);
     MyApi.setSecurityData(receivedToken);
+    setMustChangePassword(requiresPasswordChange);
     setToken(receivedToken);
+    }
+
+    // Clear the forced password-change gate after POST /api/Auth/change-password succeeds
+    function completePasswordChange() {
+        sessionStorage.removeItem(MUST_CHANGE_PASSWORD_KEY);
+        setMustChangePassword(false);
     }
     
 function logout() {
         sessionStorage.removeItem('token');
+        sessionStorage.removeItem(MUST_CHANGE_PASSWORD_KEY);
         MyApi.setSecurityData(null);
+        setMustChangePassword(false);
         setToken(null);
     }
     return(
-        <AuthContext.Provider value={{token, user, login, logout}}>
+        <AuthContext.Provider value={{token, user, mustChangePassword, login, completePasswordChange, logout}}>
             {children}
         </AuthContext.Provider>
     );
