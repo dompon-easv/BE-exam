@@ -31,7 +31,7 @@ export function UserCard({ user, onOpenProfile }: UserCardProps) {
                         className="user-avatar"
                         style={{
                             backgroundColor: user.avatarBgColor || (isNeedsAttention ? '#f6e4df' : '#e6edf5'),
-                            color: user.avatarTextColor || (isNeedsAttention ? '#b75b4b' : '#3d5269'),
+                            color: user.avatarTextColor || (isNeedsAttention ? '#9e3c2c' : '#3d5269'),
                         }}
                     >
                         {user.initials}
