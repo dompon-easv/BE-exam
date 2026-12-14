@@ -113,6 +113,7 @@ The application is deployed as two separate services on **Fly.io** in the Stockh
 
 - **Frontend:** https://be-exam-frontend.fly.dev/
 - **Backend API:** https://be-exam-backend.fly.dev/
+- **Swagger:** https://be-exam-backend.fly.dev/swagger
 
 - **Separate Frontend & Backend Services:** Splitting the client and API into two independent services allows each part of the stack to be built, configured, and deployed separately over HTTPS.
 - **Automatic Sleep & Wake:** To stay within free-tier hosting limits, the Fly.io containers automatically stop when there is no traffic and start back up when a new request arrives. This directly shaped our architecture—using stateless JWTs instead of in-memory sessions and calculating balances dynamically instead of relying on background timers.
