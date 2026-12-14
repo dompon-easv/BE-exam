@@ -8,7 +8,7 @@ The company previously used an old vacation planning system that was functional 
 
 ## 1. Database Schema
 
-During development, we used a local SQLite database (db.db) with sample data injected via a seeder. In production, this is replaced with a managed PostgreSQL database instance, configured via environment variables. The database follows the structure below:
+During development, we used a local SQLite database (db.db) with sample data injected via a seeder. In production, this is replaced with a managed PostgreSQL database instance (using neon.com), configured via environment variables. The database follows the structure below:
 
 <img width="1660" height="3276" alt="image" src="https://github.com/user-attachments/assets/098c95b9-d78d-44d8-b12b-b21c3f51e3de" />
 
@@ -84,39 +84,79 @@ To enforce these permissions and prevent broken access control (OWASP A01), auth
 
 ## 4. Project Overview
 
-The team initiated development based on the following user stories:
-
-<!-- [Screenshot: Initial User Stories / Issues Board] -->
+Throughout development, requirements and engineering tasks were tracked iteratively through GitHub Issues, resulting in 37 closed issues spanning initial architecture setup, core domain logic, security hardening, and cloud deployment.
 
 Initial development focused on establishing a frontend mockup based on the Figma prototype, defining domain entities, building the database structure, and implementing CRUD functionality for all core resources (e.g., Users, Holiday Agreements and Details, Contracts, and Schedules).
 
-By the project midpoint, progress on the project board was structured as follows:
-
-<!-- [Screenshot: Mid-Project Board Status] -->
-
 The second phase centered on implementing the core domain logic: calculating accrued holiday hours dynamically, managing request deduction workflows across irregular schedules, and handling holiday balance transfers between periods.
 
-### Future Improvements
-<!-- Document planned features or architectural enhancements to implement given additional time -->
+<img width="1024" height="723" alt="image" src="https://github.com/user-attachments/assets/61a8b5da-6235-407e-8b2f-68490f145785" />
+<img width="1024" height="896" alt="image" src="https://github.com/user-attachments/assets/8bd3342d-f6c2-4b37-83e3-1789d8d8ec89" />
+<img width="1024" height="777" alt="image" src="https://github.com/user-attachments/assets/904012b0-3c1a-4b99-a801-ab7cd71f284a" />
+
+## Future Opportunities
+
+After discussing the needs with the company representative, we made a decision to only implement the features listed in the completed user stories. However, we see potential to extend the system and introduce additional functionalities in the future.
+
+- **Booking in Advance Based on Forecasted Balance:** Right now, employees can check their projected balance for a future date and request up to one week of holiday debt, but booking validation still checks hours against their current balance rather than what they will have accrued by the start of the vacation. Updating `CreateRequestAsync` to validate against the forecasted balance at `start_date` would let employees book summer or winter holidays months ahead without relying on holiday debt.
+- **Illness Before or During Holiday (`#30`):** Under *Ferieloven*, an employee who gets sick before their holiday begins—or after the statutory waiting period during an ongoing holiday—is entitled to replacement leave (*erstatningsferie*). Adding an illness registration flow would let employees report sick days during scheduled leave so an Accountant can approve crediting those deducted hours back to their `holiday_periods` ledger. Right now those cases are handled by requesting a cancellation rather than submitting a sick leave.
+- **Automatic Main Holiday Classification (`#25`):** Under the Danish Holiday Act, employees are entitled to take at least three consecutive weeks (15 working days) of main holiday (*hovedferie*) between May 1 and September 30. The next step would be automatically flagging requests that meet the 15-day rule within that date window instead of relying on manual review.
+- **Statutory Notice Period Validation (`#24`):** Danish holiday rules require employees to follow specific notice periods (typically 3 months for main holiday and 1 month for remaining holiday, unless waived by the employer). Automatically blocking or warning on requests that violate the 3-month or 1-month notice window would catch policy issues at submission time. According to the company's representative's request, we let the accountant make a decision if the request should be rejected due to any reason, including not keeping the request deadline.
+- **Concurrency & Double-Booking Protection (`#67`):** In `CreateRequestAsync`, two requests submitted at almost the same moment could pass overlap or balance checks before either one is persisted. Wrapping request creation in a database transaction with proper locking and overlap validation would protect against race conditions and accidental double-bookings.
+
+  <img width="394" height="582" alt="image" src="https://github.com/user-attachments/assets/73b3f626-6607-42b6-9d58-8f69d2445abd" />
 
 ---
 
 ## 5. Deployment
 
-<!-- Deployment configuration, CI/CD pipeline, and hosting details to be added -->
+The application is deployed as two separate services on **Fly.io** in the Frankfurt (`fra`) region, backed by a managed PostgreSQL database and an automated CI/CD pipeline in GitHub Actions:
+
+- **Frontend:** https://be-exam-frontend.fly.dev/
+- **Backend API:** https://be-exam-backend.fly.dev/
+
+**Separate Frontend & Backend Services:** Splitting the client and API into two independent services allows each part of the stack to be built, configured, and deployed separately over HTTPS.
+- **Automatic Sleep & Wake:** To stay within free-tier hosting limits, the Fly.io containers automatically stop when there is no traffic and start back up when a new request arrives. This directly shaped our architecture—using stateless JWTs instead of in-memory sessions and calculating balances dynamically instead of relying on background timers.
+- **Containerized Builds & Health Checks:** Both services are packaged with Docker. The frontend is compiled into static production files with the backend API URL configured at build time, while the .NET backend exposes a `/health` endpoint so Fly.io can verify that the API is running before routing traffic to it.
+
+### Environment & Database Configuration
+
+Environment-specific behavior is controlled through Fly.io secrets rather than hardcoded configuration files:
+
+- **Provider-Agnostic Database Switching:** In `Program.cs`, the backend inspects `ConnectionStrings:DefaultConnection` at startup to choose the database provider automatically—falling back to local SQLite (`db.db`) when empty, using isolated SQLite files (`Data Source=...`) during E2E test runs, and connecting to **PostgreSQL** (`postgres://` / `postgresql://`) in production.
+- **Production Secrets & Seeding:** Production deployments require `JwtSecret` for token signing, `Cors__AllowedOrigins` to restrict cross-origin browser requests to the deployed frontend URL, and `Seed__SystemOwnerPassword` to bootstrap the initial `SystemOwner` account. Because `seedDemoData` is disabled outside `Development` and `IntegrationTests`, sample employees and mock contracts are never injected into production.
+
+### CI/CD Pipeline (GitHub Actions)
+
+Every push and pull request targeting `dev` or `master` triggers a multi-stage GitHub Actions workflow:
+
+1. **Backend & Frontend CI (Parallel):** `backend-ci` restores, builds, and runs the .NET 10 unit and integration test suite in `Release` configuration, while `frontend-ci` installs dependencies with Bun (`--frozen-lockfile`) and runs TypeScript compilation and the production bundle build.
+2. **End-to-End Verification (`e2e-ci`):** Once both build jobs pass, the pipeline pre-builds the .NET API, installs Playwright Chromium, and runs the full browser E2E suite (`bun run test:e2e`) against an isolated test database. If any test fails, the HTML Playwright report is uploaded as a build artifact for debugging.
+3. **Automated Production Deployment:** On pushes to `master`, once `backend-ci`, `frontend-ci`, and `e2e-ci` all succeed, `deploy-backend` and `deploy-frontend` deploy both apps to Fly.io via `flyctl deploy --remote-only` using repository secrets (`FLY_API_TOKEN_BACKEND` and `FLY_API_TOKEN_FRONTEND`) and concurrency locks to prevent overlapping releases.
+---
+
+## 6 Lighthouse
 
 ---
 
-## 6. AI Disclosure
+## 7. AI Disclosure
 
 Generative AI tooling was utilized during development and documentation under the following parameters:
 
 * **Figma Prototype:** Figma AI was used to draft initial user interface layouts presented to stakeholders during initial planning meetings.
-* **Frontend Mockup:** Google Gemini (Gemini 3.8 Flash), November 2026. Used to assist in drafting CSS layouts, view scaffolding, and component structures based on design mockups.
+* **Frontend Mockup:** Google Gemini (Gemini 3.8 Flash), November 2026. Used to draft CSS layouts, view scaffolding, and component structures based on design mockups.
 * **Database Seeder:** Google Gemini (Gemini 3.8 Flash), November 2026. Used to scaffold test data generation scripts in alignment with the database entity schema.
 * **Documentation:** Google Gemini (Gemini 3.8 Flash), December 2026. Used to review and refine the `README.md` file for grammatical accuracy, technical consistency, and structural completeness.
 * **Technical Advisory:** Google Gemini (Gemini 3.8 Flash), November–December 2026:
     * **Database Architecture:** Consulted on relational structures, evaluating trade-offs between static column storage versus derived state, and configuring Virtual Foreign Key metadata in JetBrains Rider.
     * **GitHub Workflows:** Consulted on branching strategies to prevent merge conflicts across concurrent feature tasks, along with Git CLI commands for branch comparison and safe merges.
+    * **Syntax help**
     * **Code Reviews & Debugging:** Reviewed code segments for consistent architectural standards and error handling.
     * **Query Optimization:** Consulted on LINQ query structuring for nested relational retrieval in `ContractService.cs` and `PresetService.cs`.
+    * **E2E testing**: Assistance in implementing E2E testing step-by-step.
+  * **AI generated files** :
+    * All .css files
+    * Views and Components - based on Figma mockup and populated with example data
+    * DatabaseSeeder - example data with injection to database
+    * CalendarUtils.cs
+    
