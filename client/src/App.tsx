@@ -61,8 +61,25 @@ function AppRoutes() {
                         <Route path="/my-vacations" element={<MyVacationsView />} />
                         <Route path="/team-overview" element={<TeamVacationOverviewView />} />
                         <Route path="/my-contracts" element={<MyContractsView />} />
-                        <Route path="/users" element={<TeamManagementView role={currentUser.role}/>} />
-                        <Route path="/users/:id" element={<EmployeeProfileView role={currentUser.role} />} />
+                        {/* Restrict management directory and employee profile routes to Accountant and SystemOwner */}
+                        <Route path="/users"
+                            element={
+                                isManagementRole(currentUser.role) ? (
+                                    <TeamManagementView role={currentUser.role} />
+                                ) : (
+                                    <Navigate to="/" replace />
+                                )
+                            }
+                        />
+                        <Route path="/users/:id"
+                            element={
+                                isManagementRole(currentUser.role) ? (
+                                    <EmployeeProfileView role={currentUser.role} />
+                                ) : (
+                                    <Navigate to="/" replace />
+                                )
+                            }
+                        />
                         <Route path="/presets" element={currentUser.role === 'SystemOwner' ? (<CompanyPresetsView />) : (<Navigate to="/" replace />)}/>
                     </Route>
 
