@@ -159,6 +159,16 @@ cd client && bun install && bun run dev
 
 - Frontend URL: `http://localhost:3000`
 
+#### Local Development Accounts (Seeded in `Development` Only)
+When running locally in `Development` mode, `DatabaseSeeder` creates the following SQLite test accounts so all three roles can be evaluated immediately. **These accounts and default passwords are never seeded in production**, where `seedDemoData` is disabled and `Seed__SystemOwnerPassword` is injected exclusively via Fly.io secrets:
+
+| Role | Email | Local Dev Password |
+| :--- | :--- | :--- |
+| `SystemOwner` | `system_owner@businessesbjerg.dk` | `Test1234` |
+| `Accountant` | `accountant@businessesbjerg.dk` | `Test1234` |
+| `Employee` | `anna.jensen@businessesbjerg.dk` | `Test1234` |
+| `Employee` | `mikkel.hansen@businessesbjerg.dk` | `Test1234` |
+
 #### 3. Regenerate the TypeScript API Client (Optional)
 With the backend running on `http://localhost:5154`, regenerate `client/src/api/Api.ts` from the live OpenAPI specification:
 
